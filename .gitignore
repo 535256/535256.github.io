@@ -1,0 +1,15 @@
+# 构建产物（由 scripts/build.mjs 生成，不入库）
+dist/
+
+# 依赖
+node_modules/
+
+# 开发期截图 / 验证产物，体积大且与线上无关
+shots/
+*.log
+
+# 本地缓存
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

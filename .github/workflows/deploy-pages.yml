@@ -1,0 +1,44 @@
+name: Deploy to GitHub Pages
+
+# 方案 B：不用 Cloudflare，直接用 GitHub 自带的静态托管。
+# 启用步骤：仓库 Settings → Pages → Source 选 "GitHub Actions"，之后每次 push 到 main 自动发布。
+# 链接形如 https://<你的用户名>.github.io/<仓库名>/ ，仓库改名或换账号才会变。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build dist/
+        run: node scripts/build.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

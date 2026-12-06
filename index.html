@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>环锋竞技场 · 1V1 排位</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas" aria-label="环形竞技场游戏画面"></canvas>
+
+    <!-- ============ 对局 HUD ============ -->
+    <div id="hud" hidden>
+      <div class="hud-top">
+        <div class="fighter-card fighter-card--self">
+          <div class="avatar avatar--self">锋</div>
+          <div class="fighter-info">
+            <div class="fighter-name-row">
+              <span class="fighter-name" id="playerName">你</span>
+              <span class="rank-badge" id="playerRankBadge">白银</span>
+              <span class="rating-small" id="playerRatingHud">0</span>
+            </div>
+            <div class="bar hp-bar">
+              <span class="bar-fill" id="playerHpFill"></span>
+              <span class="bar-text" id="playerHpText">180 / 180</span>
+            </div>
+            <div class="bar stamina-bar">
+              <span class="bar-fill" id="playerStaminaFill"></span>
+              <span class="bar-text" id="playerStaminaText">100 / 100</span>
+            </div>
+            <div class="status-row" id="playerStatus"></div>
+            <div class="orb-strip" id="playerOrbStrip" hidden>
+              <span class="orb-core orb-core--self"></span>
+              <span class="orb-name">小球</span>
+              <div class="orb-mini-bar"><span id="playerOrbHpFill"></span></div>
+              <span class="orb-hp" id="playerOrbHpText">50</span>
+              <span class="orb-mode" id="playerOrbMode">Q · 充能</span>
+              <span class="orb-laser" id="playerLaserState">激光 0/3</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="match-center">
+          <div class="timer" id="matchTimer">00:00</div>
+          <div class="match-sub" id="matchSub">第 1 关 · 竞技场 · 1V1</div>
+          <div class="monster-counts" id="monsterCounts">
+            <span title="近战普通怪">爪 <b id="countNormal">0</b>/8</span>
+            <span id="archerCountWrap" title="弓箭精英怪">弓 <b id="countArcher">0</b>/3</span>
+            <span title="BOSS">王 <b id="countBoss">0</b>/2</span>
+          </div>
+        </div>
+
+        <div class="fighter-card fighter-card--enemy">
+          <div class="avatar avatar--enemy">敌</div>
+          <div class="fighter-info">
+            <div class="fighter-name-row">
+              <span class="fighter-name" id="enemyName">对手</span>
+              <span class="rank-badge" id="enemyRankBadge">白银</span>
+              <span class="rating-small" id="enemyRatingHud">0</span>
+            </div>
+            <div class="bar hp-bar">
+              <span class="bar-fill" id="enemyHpFill"></span>
+              <span class="bar-text" id="enemyHpText">180 / 180</span>
+            </div>
+            <div class="bar stamina-bar">
+              <span class="bar-fill" id="enemyStaminaFill"></span>
+              <span class="bar-text" id="enemyStaminaText">100 / 100</span>
+            </div>
+            <div class="status-row" id="enemyStatus"></div>
+            <div class="orb-strip orb-strip--enemy" id="enemyOrbStrip" hidden>
+              <span class="orb-core orb-core--enemy"></span>
+              <span class="orb-name">小球</span>
+              <div class="orb-mini-bar"><span id="enemyOrbHpFill"></span></div>
+              <span class="orb-hp" id="enemyOrbHpText">50</span>
+              <span class="orb-mode" id="enemyOrbMode">自动</span>
+              <span class="orb-laser" id="enemyLaserState">激光 0/3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="control-hints">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span>
+          <span><kbd>左键</kbd> 三连斩</span>
+          <span><kbd>右键</kbd> 生成护盾</span>
+          <span><kbd>Shift</kbd> 奔跑</span>
+          <span><kbd>空格</kbd> 瞬移</span>
+          <span><kbd>F</kbd> 回血</span>
+          <span><kbd>Q</kbd> 小球模式</span>
+          <span><kbd>E</kbd> 激光束</span>
+        </div>
+        <div class="skill-panel">
+          <div class="combo-pips" id="comboPips" title="三连击段数">
+            <i></i><i></i><i></i>
+          </div>
+          <div class="skill-chip" id="healChip">
+            <span class="key">F</span>
+            <span class="skill-label">回血</span>
+            <span class="skill-cd" id="healCd">就绪</span>
+          </div>
+          <div class="skill-chip" id="dashChip">
+            <span class="key">SPC</span>
+            <span class="skill-label">瞬移</span>
+            <span class="skill-cd" id="dashCd">25 体力</span>
+          </div>
+          <div class="skill-chip" id="shieldChip">
+            <span class="key">RMB</span>
+            <span class="skill-label">护盾</span>
+            <span class="skill-cd" id="shieldState">待命</span>
+          </div>
+          <div class="skill-chip" id="laserChip" hidden>
+            <span class="key">E</span>
+            <span class="skill-label">激光</span>
+            <span class="skill-cd" id="laserState">0/3</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 开局倒计时 ============ -->
+    <div id="countdownLayer" hidden>
+      <div class="countdown-ring"></div>
+      <div class="countdown-number" id="countdownNumber">3</div>
+      <div class="countdown-sub" id="countdownSub">对手已就位 · 准备战斗</div>
+    </div>
+
+    <!-- ============ 开始界面 ============ -->
+    <section id="screenStart" class="screen screen--start">
+      <div class="start-shell">
+        <div class="start-eyebrow"><span></span> STAGE CHALLENGE · 1V1 <span></span></div>
+        <h1 class="game-title">环锋<span>竞技场</span></h1>
+        <p class="game-tagline">竞技场 / 迷雾迷宫 · 俯视视角 · 怪物不属于任何一方</p>
+
+        <div class="start-profile">
+          <div class="profile-rank" id="startRank">白银</div>
+          <div class="profile-main">
+            <div class="profile-rating"><strong id="startRating">0</strong><em>积分</em></div>
+            <div class="profile-record" id="startRecord">0 胜 · 0 负 · 0 平</div>
+          </div>
+          <div class="profile-progress">
+            <div class="profile-progress-label" id="startNextTier">距离黄金 50 分</div>
+            <div class="mini-progress"><span id="startProgressFill"></span></div>
+          </div>
+        </div>
+
+        <div class="campaign-track" id="campaignTrack">
+          <div class="campaign-stage is-active" id="stageNode1">
+            <span class="campaign-num">01</span>
+            <span class="campaign-copy"><strong>竞技场</strong><small>STAGE 1</small></span>
+          </div>
+          <span class="campaign-link" id="stageLink"></span>
+          <div class="campaign-stage is-locked" id="stageNode2">
+            <span class="campaign-num">02</span>
+            <span class="campaign-copy"><strong>迷雾迷宫</strong><small>STAGE 2</small></span>
+          </div>
+          <span class="campaign-link" id="stageLink2"></span>
+          <div class="campaign-stage is-locked" id="stageNode3">
+            <span class="campaign-num">03</span>
+            <span class="campaign-copy"><strong>远攻竞技场</strong><small>STAGE 3</small></span>
+          </div>
+        </div>
+        <div class="campaign-caption" id="stageCaption">击败 AI 角色才能解锁第 2 关</div>
+
+        <button id="btnMatch" class="match-button" type="button">
+          <span class="match-button-glow"></span>
+          <span class="match-button-main" id="matchButtonMain">开始闯关</span>
+          <span class="match-button-sub" id="matchButtonSub">STAGE 1 · ARENA</span>
+        </button>
+
+        <button id="btnRankings" class="link-button" type="button">查看排行榜 <span>→</span></button>
+
+        <div class="start-controls">
+          <div><kbd>WASD</kbd><span>移动</span></div>
+          <div><kbd>鼠标左键</kbd><span>三段连斩</span></div>
+          <div><kbd>鼠标右键</kbd><span>点击生成护盾</span></div>
+          <div><kbd>Shift</kbd><span>奔跑</span></div>
+          <div><kbd>空格</kbd><span>无敌瞬移</span></div>
+          <div><kbd>F</kbd><span>持续回血</span></div>
+          <div><kbd>Q</kbd><span>小球模式</span></div>
+          <div><kbd>E</kbd><span>激光束</span></div>
+        </div>
+
+        <div class="start-foot">击败 AI 角色才能进入下一关 · 平局或失败不会解锁 · 单局上限 4 分钟</div>
+      </div>
+    </section>
+
+    <!-- ============ 匹配界面 ============ -->
+    <section id="screenMatching" class="screen screen--matching" hidden>
+      <div class="matching-card">
+        <div class="radar">
+          <span class="radar-ring r1"></span>
+          <span class="radar-ring r2"></span>
+          <span class="radar-ring r3"></span>
+          <span class="radar-sweep"></span>
+          <span class="radar-dot"></span>
+          <span class="radar-self"></span>
+        </div>
+        <div class="matching-kicker">STAGE BRIEFING</div>
+        <h2 id="matchingTitle">第 1 关 · 竞技场</h2>
+        <p id="matchingText">击败 AI 角色即可解锁第 2 关</p>
+        <div class="matching-found" id="matchingFound" hidden>
+          <span class="found-avatar">敌</span>
+          <div>
+            <strong id="foundName">夜刃</strong>
+            <small id="foundInfo">白银 · 0 分</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 结算界面 ============ -->
+    <section id="screenResult" class="screen screen--result" hidden>
+      <div class="result-card" id="resultCard">
+        <div class="result-emblem" id="resultEmblem">胜</div>
+        <div class="result-kicker" id="resultKicker">RANKED RESULT</div>
+        <h2 class="result-title" id="resultTitle">胜利</h2>
+        <p class="result-reason" id="resultReason">击败对手</p>
+
+        <div class="result-stats">
+          <div class="result-stat">
+            <span>本局时长</span>
+            <strong id="resultDuration">00:00</strong>
+          </div>
+          <div class="result-stat">
+            <span>积分变化</span>
+            <strong id="resultDelta">+0</strong>
+          </div>
+          <div class="result-stat">
+            <span>当前积分</span>
+            <strong id="resultRating">0</strong>
+          </div>
+        </div>
+
+        <div class="result-rank-row">
+          <span class="rank-badge" id="resultRank">白银</span>
+          <span id="resultRatingFlow">0 → 0</span>
+          <span id="resultRecord">0 胜 · 0 负 · 0 平</span>
+        </div>
+
+        <div class="result-actions">
+          <button id="btnAgain" class="button button--primary" type="button">再来一局</button>
+          <button id="btnHome" class="button button--ghost" type="button">返回开始页面</button>
+        </div>
+        <button id="btnResultRank" class="link-button link-button--small" type="button">查看排行榜</button>
+      </div>
+    </section>
+
+    <!-- ============ 排行榜界面 ============ -->
+    <section id="screenRank" class="screen screen--rank" hidden>
+      <div class="rank-card">
+        <div class="rank-header">
+          <div>
+            <div class="rank-kicker">LEADERBOARD</div>
+            <h2>赛季排行榜</h2>
+          </div>
+          <button id="btnRankClose" class="icon-button" type="button" aria-label="关闭排行榜">×</button>
+        </div>
+
+        <div class="rank-columns">
+          <span>名次</span><span>玩家</span><span>段位</span><span>积分</span>
+        </div>
+        <div class="rank-list" id="rankList"></div>
+
+        <div class="my-rank-panel" id="myRankPanel"></div>
+
+        <div class="rank-rules">
+          <h3>排位规则</h3>
+          <div class="rule-grid">
+            <div>
+              <h4>段位区间</h4>
+              <p>0–49 白银 · 50–99 黄金 · 100–149 黑耀 · 150–199 紫金 · 200+ 彩金</p>
+            </div>
+            <div>
+              <h4>积分变化</h4>
+              <p>黑耀以下胜 +9，黑耀到紫金胜 +7，紫金以上胜 +5；失败一律 −3；平局不增不减。</p>
+            </div>
+            <div>
+              <h4>超时判定</h4>
+              <p>4 分钟强制结算：先比生命值百分比，再比当前排位积分，仍相同则平局。</p>
+            </div>
+            <div>
+              <h4>平局条件</h4>
+              <p>双方同时阵亡，或超时后生命值百分比与积分均相同，双方均不加分、不扣分。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 播报与提示 ============ -->
+    <div id="announceLayer" class="announce-layer"></div>
+    <div id="toastLayer" class="toast-layer"></div>
+    <div id="cursorAim" class="cursor-aim" hidden></div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
