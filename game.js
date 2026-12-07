@@ -4422,7 +4422,6 @@
   // =========================================================================
   function showResultScreen() {
     if (!game.result) return;
-    exitBattleLandscape();
     dom.screenResult.hidden = false;
     dom.cursorAim.hidden = true;
     const r = game.result;

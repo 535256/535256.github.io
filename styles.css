@@ -3151,3 +3151,10 @@ html.battle-landscape-rotated .keymap-list {
     width: 150px;
   }
 }
+
+/* keep result card inside the rotated battle viewport */
+html.battle-landscape-rotated .screen--result .result-card {
+  animation: none;
+  transform: scale(0.82);
+  transform-origin: center center;
+}
