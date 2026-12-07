@@ -117,6 +117,10 @@
           </div>
         </div>
       </div>
+      <button id="btnHudSettings" class="hud-settings" type="button" aria-label="设置（暂停）" title="设置（暂停）">
+        <span class="hud-settings__glyph">⚙</span>
+        <span class="hud-settings__label">设置</span>
+      </button>
     </div>
 
     <!-- ============ 开局倒计时 ============ -->
@@ -128,6 +132,10 @@
 
     <!-- ============ 开始界面 ============ -->
     <section id="screenStart" class="screen screen--start">
+      <button id="btnSettings" class="floating-settings" type="button" aria-label="设置">
+        <span class="floating-settings__glyph">⚙</span><span>设置</span>
+      </button>
+
       <div class="start-shell">
         <div class="start-eyebrow"><span></span> STAGE CHALLENGE · 1V1 <span></span></div>
         <h1 class="game-title">环锋<span>竞技场</span></h1>
@@ -183,6 +191,7 @@
         </div>
 
         <div class="start-foot">击败 AI 角色才能进入下一关 · 平局或失败不会解锁 · 单局上限 4 分钟</div>
+        <div class="start-foot start-foot--touch">移动端：左下摇杆移动，右下攻击 / 回血 / 护盾 / 闪避 / 激光 · 右上「设置」可调按键位置、按键映射、画质与音量</div>
       </div>
     </section>
 
@@ -293,6 +302,142 @@
     <div id="announceLayer" class="announce-layer"></div>
     <div id="toastLayer" class="toast-layer"></div>
     <div id="cursorAim" class="cursor-aim" hidden></div>
+
+    <!-- ============ 移动端触屏按键 ============ -->
+    <div id="touchControls" class="touch-layer" hidden>
+      <div id="joyBase" class="joy-base" data-control="joystick">
+        <span class="joy-cross"></span>
+        <span id="joyKnob" class="joy-knob"></span>
+        <span class="joy-label">移动</span>
+      </div>
+      <button type="button" id="touchAttack" class="touch-key touch-key--attack" data-control="attack">
+        <span class="touch-key__icon">斩</span>
+        <span class="touch-key__label">攻击</span>
+        <span class="touch-key__cd" id="touchAttackCd">连斩</span>
+      </button>
+      <button type="button" id="touchHeal" class="touch-key" data-control="heal">
+        <span class="touch-key__icon">愈</span>
+        <span class="touch-key__label">回血</span>
+        <span class="touch-key__cd" id="touchHealCd">就绪</span>
+      </button>
+      <button type="button" id="touchShield" class="touch-key" data-control="shield">
+        <span class="touch-key__icon">盾</span>
+        <span class="touch-key__label">护盾</span>
+        <span class="touch-key__cd" id="touchShieldCd">待命</span>
+      </button>
+      <button type="button" id="touchDodge" class="touch-key" data-control="dodge">
+        <span class="touch-key__icon">闪</span>
+        <span class="touch-key__label">闪避</span>
+        <span class="touch-key__cd" id="touchDodgeCd">25 体力</span>
+      </button>
+      <button type="button" id="touchLaser" class="touch-key" data-control="laser">
+        <span class="touch-key__icon">光</span>
+        <span class="touch-key__label">激光</span>
+        <span class="touch-key__cd" id="touchLaserCd">0/3</span>
+      </button>
+    </div>
+
+    <div id="layoutBar" class="layout-bar" hidden>
+      <span class="layout-bar__text">拖动左下摇杆 / 右下技能键调整位置</span>
+      <button id="btnLayoutDone" class="button button--primary button--small" type="button">完成布局</button>
+    </div>
+
+    <!-- ============ 设置界面 ============ -->
+    <section id="screenSettings" class="screen screen--settings" hidden>
+      <div class="settings-card" role="dialog" aria-modal="true" aria-label="设置">
+        <div class="settings-header">
+          <div class="settings-title">
+            <div class="settings-kicker" id="settingsKicker">PAUSE &amp; OPTIONS</div>
+            <h2>设置</h2>
+          </div>
+          <button id="btnSettingsClose" class="icon-button" type="button" aria-label="关闭设置">×</button>
+        </div>
+
+        <div class="settings-tabs" id="settingsTabs" role="tablist">
+          <button class="settings-tab is-active" data-tab="controls" type="button" role="tab">操作</button>
+          <button class="settings-tab" data-tab="graphics" type="button" role="tab">画面</button>
+          <button class="settings-tab" data-tab="audio" type="button" role="tab">声音</button>
+        </div>
+
+        <div class="settings-body">
+          <div class="settings-pane is-active" data-pane="controls">
+            <h3 class="settings-h3">触屏按键</h3>
+            <div class="settings-row">
+              <span class="settings-label">显示触屏按键</span>
+              <div class="seg" id="touchModeSeg">
+                <button type="button" class="seg-btn" data-value="auto">自动</button>
+                <button type="button" class="seg-btn" data-value="on">开启</button>
+                <button type="button" class="seg-btn" data-value="off">关闭</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">按键大小</span>
+              <input id="touchScaleRange" class="settings-range" type="range" min="80" max="140" step="5" />
+              <span class="settings-value" id="touchScaleValue">100%</span>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">布局</span>
+              <div class="settings-btn-row">
+                <button id="btnEditLayout" class="button button--ghost button--small" type="button">编辑按键位置</button>
+                <button id="btnResetLayout" class="button button--ghost button--small" type="button">恢复默认位置</button>
+              </div>
+            </div>
+            <p class="settings-hint">点「编辑按键位置」后直接在画面上拖动左下摇杆和右下技能键，完成后点顶部「完成布局」。位置会自动保存。</p>
+
+            <h3 class="settings-h3">按键更换</h3>
+            <div class="keymap-list" id="keymapList"></div>
+            <div class="settings-btn-row">
+              <button id="btnResetKeys" class="button button--ghost button--small" type="button">恢复默认按键</button>
+            </div>
+            <p class="settings-hint" id="keymapHint">点击右侧按键标签后按下新按键即可更换（支持鼠标左键/右键），按 Esc 取消。</p>
+          </div>
+
+          <div class="settings-pane" data-pane="graphics">
+            <h3 class="settings-h3">画质</h3>
+            <div class="settings-row">
+              <span class="settings-label">清晰度</span>
+              <div class="seg" id="qualitySeg">
+                <button type="button" class="seg-btn" data-value="low">低</button>
+                <button type="button" class="seg-btn" data-value="medium">中</button>
+                <button type="button" class="seg-btn" data-value="high">高</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">特效密度</span>
+              <input id="effectsRange" class="settings-range" type="range" min="0" max="100" step="10" />
+              <span class="settings-value" id="effectsValue">100%</span>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">屏幕震动</span>
+              <button id="shakeToggle" class="switch" type="button" role="switch" aria-checked="true"><span class="switch-knob"></span></button>
+            </div>
+            <p class="settings-hint">画质越低越省电，适合手机上长时间对局；改动会即时生效。</p>
+          </div>
+
+          <div class="settings-pane" data-pane="audio">
+            <h3 class="settings-h3">音量</h3>
+            <div class="settings-row">
+              <span class="settings-label">主音量</span>
+              <input id="volumeRange" class="settings-range" type="range" min="0" max="100" step="5" />
+              <span class="settings-value" id="volumeValue">80%</span>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">静音</span>
+              <button id="muteToggle" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
+            </div>
+            <div class="settings-btn-row">
+              <button id="btnTestSound" class="button button--ghost button--small" type="button">试听音效</button>
+            </div>
+            <p class="settings-hint">音量只影响游戏音效；浏览器要求首次操作后才能播放声音。</p>
+          </div>
+        </div>
+
+        <div class="settings-footer">
+          <span class="settings-note" id="settingsPauseNote">对局中打开设置会自动暂停，关闭后从暂停处继续。</span>
+          <button id="btnSettingsDone" class="button button--primary" type="button">返回游戏</button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script src="game.js"></script>

@@ -329,7 +329,51 @@
     btnHome: $('btnHome'),
     btnResultRank: $('btnResultRank'),
     rankList: $('rankList'),
-    myRankPanel: $('myRankPanel')
+    myRankPanel: $('myRankPanel'),
+    screenSettings: $('screenSettings'),
+    settingsKicker: $('settingsKicker'),
+    settingsTabs: $('settingsTabs'),
+    keymapList: $('keymapList'),
+    volumeRange: $('volumeRange'),
+    volumeValue: $('volumeValue'),
+    muteToggle: $('muteToggle'),
+    qualitySeg: $('qualitySeg'),
+    effectsRange: $('effectsRange'),
+    effectsValue: $('effectsValue'),
+    shakeToggle: $('shakeToggle'),
+    touchModeSeg: $('touchModeSeg'),
+    touchScaleRange: $('touchScaleRange'),
+    touchScaleValue: $('touchScaleValue'),
+    btnEditLayout: $('btnEditLayout'),
+    btnResetLayout: $('btnResetLayout'),
+    btnResetKeys: $('btnResetKeys'),
+    btnTestSound: $('btnTestSound'),
+    btnSettings: $('btnSettings'),
+    btnSettingsClose: $('btnSettingsClose'),
+    btnSettingsDone: $('btnSettingsDone'),
+    settingsPauseNote: $('settingsPauseNote'),
+    btnHudSettings: $('btnHudSettings'),
+    keymapHint: $('keymapHint'),
+    touchControls: $('touchControls'),
+    joyBase: $('joyBase'),
+    joyKnob: $('joyKnob'),
+    layoutBar: $('layoutBar'),
+    btnLayoutDone: $('btnLayoutDone'),
+    touchEls: {
+      joystick: null,
+      attack: $('touchAttack'),
+      heal: $('touchHeal'),
+      shield: $('touchShield'),
+      dodge: $('touchDodge'),
+      laser: $('touchLaser')
+    },
+    touchCds: {
+      attack: $('touchAttackCd'),
+      heal: $('touchHealCd'),
+      shield: $('touchShieldCd'),
+      dodge: $('touchDodgeCd'),
+      laser: $('touchLaserCd')
+    }
   };
 
   function usesMazeView() {
@@ -339,7 +383,7 @@
   function resizeCanvas() {
     view.w = Math.max(320, window.innerWidth);
     view.h = Math.max(320, window.innerHeight);
-    view.dpr = Math.min(2, window.devicePixelRatio || 1);
+    view.dpr = Math.min(qualityDprCap(), window.devicePixelRatio || 1);
     canvas.width = Math.floor(view.w * view.dpr);
     canvas.height = Math.floor(view.h * view.dpr);
     canvas.style.width = `${view.w}px`;
@@ -417,7 +461,7 @@
         if (!AC) return;
         this.ctx = new AC();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.055;
+        this.master.gain.value = BASE_MASTER_VOLUME * currentVolume();
         this.master.connect(this.ctx.destination);
       } catch (e) {
         this.enabled = false;
@@ -506,7 +550,9 @@
     orbs: [],
     orbShots: [],
     cameraSnap: true,
-    lastHitFloaterAt: 0
+    lastHitFloaterAt: 0,
+    paused: false,
+    pausedBySettings: false
   };
 
   const input = {
@@ -516,6 +562,764 @@
     mouseX: 0,
     mouseY: 0
   };
+
+  // =========================================================================
+  // 4.6 设置（音量 / 画质 / 按键映射 / 触屏布局）与触屏输入
+  // =========================================================================
+  const SETTINGS_KEY = 'ring-duel-settings-v1';
+  const BASE_MASTER_VOLUME = 0.055;
+  const ACTION_ORDER = ['up', 'down', 'left', 'right', 'attack', 'shield', 'dash', 'heal', 'laser', 'orb', 'run'];
+  const ACTION_META = {
+    up: { name: '前进', tag: '移动' },
+    down: { name: '后退', tag: '移动' },
+    left: { name: '左移', tag: '移动' },
+    right: { name: '右移', tag: '移动' },
+    attack: { name: '三连斩', tag: '战斗' },
+    shield: { name: '护盾', tag: '战斗' },
+    dash: { name: '瞬移（闪避）', tag: '战斗' },
+    heal: { name: '持续回血', tag: '战斗' },
+    laser: { name: '激光束', tag: '第三关' },
+    orb: { name: '小球模式切换', tag: '第三关' },
+    run: { name: '奔跑', tag: '移动' }
+  };
+  const TOUCH_CONTROL_IDS = ['joystick', 'attack', 'heal', 'shield', 'dodge', 'laser'];
+  const DEFAULT_LAYOUT = {
+    joystick: { left: 24, bottom: 16 },
+    attack: { left: 86, bottom: 14 },
+    heal: { left: 86, bottom: 32 },
+    shield: { left: 64, bottom: 14 },
+    dodge: { left: 64, bottom: 32 },
+    laser: { left: 75, bottom: 47 }
+  };
+  const DEFAULT_SETTINGS = {
+    volume: 0.8,
+    muted: false,
+    quality: 'high',
+    effects: 100,
+    shake: true,
+    touchMode: 'auto',
+    touchScale: 100,
+    keys: {
+      up: 'KeyW',
+      down: 'KeyS',
+      left: 'KeyA',
+      right: 'KeyD',
+      attack: 'Mouse0',
+      shield: 'Mouse2',
+      dash: 'Space',
+      heal: 'KeyF',
+      laser: 'KeyE',
+      orb: 'KeyQ',
+      run: 'ShiftLeft'
+    },
+    layout: DEFAULT_LAYOUT
+  };
+
+  function cloneSettings(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function loadSettings() {
+    const settings = cloneSettings(DEFAULT_SETTINGS);
+    try {
+      const raw = window.localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === 'object') {
+          for (const key of ['volume', 'muted', 'quality', 'effects', 'shake', 'touchMode', 'touchScale']) {
+            if (saved[key] !== undefined && saved[key] !== null) settings[key] = saved[key];
+          }
+          if (saved.keys && typeof saved.keys === 'object') {
+            for (const action of ACTION_ORDER) {
+              if (typeof saved.keys[action] === 'string' && saved.keys[action]) settings.keys[action] = saved.keys[action];
+            }
+          }
+          if (saved.layout && typeof saved.layout === 'object') {
+            for (const id of TOUCH_CONTROL_IDS) {
+              const pos = saved.layout[id];
+              if (pos && Number.isFinite(Number(pos.left)) && Number.isFinite(Number(pos.bottom))) {
+                settings.layout[id] = { left: Number(pos.left), bottom: Number(pos.bottom) };
+              }
+            }
+          }
+        }
+      }
+    } catch (e) { /* 忽略本地存储异常，回退默认设置 */ }
+    settings.volume = clamp(Number(settings.volume) || 0, 0, 1);
+    settings.effects = clamp(Number(settings.effects) || 0, 0, 100);
+    settings.touchScale = clamp(Number(settings.touchScale) || 100, 80, 140);
+    if (settings.quality !== 'low' && settings.quality !== 'medium') settings.quality = 'high';
+    if (settings.touchMode !== 'on' && settings.touchMode !== 'off') settings.touchMode = 'auto';
+    settings.muted = !!settings.muted;
+    settings.shake = settings.shake !== false;
+    return settings;
+  }
+
+  const SETTINGS = loadSettings();
+  const touchState = {
+    moveX: 0,
+    moveY: 0,
+    joyPointer: null,
+    press: new Set(),
+    editing: false,
+    visible: false
+  };
+  let keyCaptureAction = null;
+  let keyCaptureAt = 0;
+
+  function saveSettings() {
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS));
+    } catch (e) { /* 忽略本地存储异常 */ }
+  }
+
+  function currentVolume() {
+    return SETTINGS.muted ? 0 : clamp(SETTINGS.volume, 0, 1);
+  }
+
+  function qualityDprCap() {
+    if (SETTINGS.quality === 'low') return 1;
+    if (SETTINGS.quality === 'medium') return 1.5;
+    return 2;
+  }
+
+  function fxScale() {
+    const base = SETTINGS.quality === 'low' ? 0.4 : SETTINGS.quality === 'medium' ? 0.7 : 1;
+    return Math.max(0.12, base * (clamp(SETTINGS.effects, 0, 100) / 100));
+  }
+
+  function applyVolume() {
+    const volume = currentVolume();
+    if (Sound.master) {
+      try { Sound.master.gain.value = BASE_MASTER_VOLUME * volume; } catch (e) { /* 忽略 */ }
+    }
+    Sound.muted = volume <= 0.001;
+  }
+
+  function normalizeKeyCode(code) {
+    return code === 'ShiftRight' ? 'ShiftLeft' : code;
+  }
+
+  function actionOfCode(code) {
+    const normalized = normalizeKeyCode(code);
+    for (const action of ACTION_ORDER) {
+      if (SETTINGS.keys[action] === normalized) return action;
+    }
+    return null;
+  }
+
+  function actionHeld(action) {
+    const code = SETTINGS.keys[action];
+    if (!code) return false;
+    if (code === 'ShiftLeft') return input.keys.has('ShiftLeft') || input.keys.has('ShiftRight');
+    return input.keys.has(code);
+  }
+
+  const KEY_NAMES = {
+    Space: '空格',
+    ShiftLeft: 'Shift',
+    ShiftRight: 'Shift',
+    ControlLeft: 'Ctrl',
+    ControlRight: 'Ctrl',
+    AltLeft: 'Alt',
+    AltRight: 'Alt',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    Escape: 'Esc',
+    Enter: '回车',
+    Tab: 'Tab',
+    Backspace: '退格',
+    CapsLock: 'Caps'
+  };
+
+  function keyDisplay(code) {
+    if (!code) return '未绑定';
+    if (code.startsWith('Mouse')) {
+      const names = ['左键', '中键', '右键', '侧键1', '侧键2'];
+      return `鼠标${names[Number(code.slice(5))] || '键'}`;
+    }
+    if (KEY_NAMES[code]) return KEY_NAMES[code];
+    if (code.startsWith('Key')) return code.slice(3);
+    if (code.startsWith('Digit')) return code.slice(5);
+    if (code.startsWith('Numpad')) return `小键盘 ${code.slice(6)}`;
+    return code;
+  }
+
+  function isCoarsePointer() {
+    try {
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+      if (navigator.maxTouchPoints > 0 && window.matchMedia && window.matchMedia('(hover: none)').matches) return true;
+    } catch (e) { /* 忽略 */ }
+    return false;
+  }
+
+  function touchWanted() {
+    if (SETTINGS.touchMode === 'on') return true;
+    if (SETTINGS.touchMode === 'off') return false;
+    return isCoarsePointer();
+  }
+
+  function controlElement(id) {
+    return id === 'joystick' ? dom.joyBase : dom.touchEls[id];
+  }
+
+  function refreshTouchLayout() {
+    if (!dom.touchControls) return;
+    dom.touchControls.style.setProperty('--touch-scale', String(SETTINGS.touchScale / 100));
+    for (const id of TOUCH_CONTROL_IDS) {
+      const el = controlElement(id);
+      if (!el) continue;
+      const pos = SETTINGS.layout[id] || DEFAULT_LAYOUT[id];
+      el.style.left = `${pos.left}%`;
+      el.style.bottom = `${pos.bottom}%`;
+    }
+  }
+
+  function updateTouchVisibility() {
+    if (!dom.touchControls) return;
+    const wanted = touchWanted();
+    document.body.classList.toggle('is-touch', wanted);
+    const inBattle = game.state === 'playing' || game.state === 'countdown';
+    const settingsOpen = dom.screenSettings ? !dom.screenSettings.hidden : false;
+    const show = wanted && (touchState.editing || (inBattle && !settingsOpen));
+    if (show !== touchState.visible) {
+      touchState.visible = show;
+      if (!show) resetTouchInput();
+    }
+    dom.touchControls.hidden = !show;
+  }
+
+  function resetTouchInput() {
+    touchState.moveX = 0;
+    touchState.moveY = 0;
+    touchState.joyPointer = null;
+    if (dom.joyKnob) dom.joyKnob.style.transform = 'translate(-50%, -50%)';
+    if (dom.joyBase) dom.joyBase.classList.remove('is-active');
+    touchState.press.clear();
+    for (const id of ['attack', 'heal', 'shield', 'dodge', 'laser']) {
+      const el = dom.touchEls[id];
+      if (el) el.classList.remove('is-pressed');
+    }
+    input.attackHeld = false;
+  }
+
+  function canTouchAct() {
+    return game.state === 'playing' && !game.paused && !touchState.editing;
+  }
+
+  function aimNearestTarget() {
+    if (!touchWanted() || !game.player) return;
+    const p = game.player;
+    const candidates = [];
+    if (game.enemy && !game.enemy.dead) candidates.push(game.enemy);
+    for (const m of game.monsters) {
+      if (m && !m.dead) candidates.push(m);
+    }
+    let best = null;
+    let bestDist = Infinity;
+    for (const c of candidates) {
+      const d = distXY(p.x, p.y, c.x, c.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    if (!best) return;
+    const screen = worldToScreen(best.x, best.y);
+    input.mouseX = screen.x + view.left;
+    input.mouseY = screen.y + view.top;
+  }
+
+  function updateJoystick(event) {
+    if (!dom.joyBase || !dom.joyKnob) return;
+    const rect = dom.joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = event.clientX - cx;
+    let dy = event.clientY - cy;
+    const travel = rect.width * 0.33;
+    const mag = Math.hypot(dx, dy);
+    if (mag > travel && mag > 0) {
+      dx = (dx / mag) * travel;
+      dy = (dy / mag) * travel;
+    }
+    dom.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const dead = travel * 0.22;
+    if (mag <= dead) {
+      touchState.moveX = 0;
+      touchState.moveY = 0;
+      return;
+    }
+    const len = Math.max(0.001, Math.hypot(dx, dy));
+    const strength = clamp((mag - dead) / Math.max(1, travel - dead), 0, 1);
+    touchState.moveX = (dx / len) * strength;
+    touchState.moveY = (dy / len) * strength;
+  }
+
+  function bindTouchButton(id, onDown, onUp) {
+    const el = dom.touchEls[id];
+    if (!el) return;
+    el.addEventListener('pointerdown', (event) => {
+      if (touchState.editing) {
+        startControlDrag(id, event);
+        return;
+      }
+      if (!canTouchAct()) return;
+      event.preventDefault();
+      try { el.setPointerCapture(event.pointerId); } catch (e) { /* 忽略 */ }
+      el.classList.add('is-pressed');
+      touchState.press.add(id);
+      onDown();
+    });
+    const release = () => {
+      if (!touchState.press.has(id)) return;
+      touchState.press.delete(id);
+      el.classList.remove('is-pressed');
+      if (onUp) onUp();
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('pointerleave', release);
+  }
+
+  function bindTouchControls() {
+    const joy = dom.joyBase;
+    if (!joy) return;
+    joy.addEventListener('pointerdown', (event) => {
+      if (touchState.editing) {
+        startControlDrag('joystick', event);
+        return;
+      }
+      if (!canTouchAct()) return;
+      event.preventDefault();
+      try { joy.setPointerCapture(event.pointerId); } catch (e) { /* 忽略 */ }
+      touchState.joyPointer = event.pointerId;
+      joy.classList.add('is-active');
+      updateJoystick(event);
+    });
+    joy.addEventListener('pointermove', (event) => {
+      if (touchState.joyPointer !== event.pointerId) return;
+      event.preventDefault();
+      updateJoystick(event);
+    });
+    const stop = (event) => {
+      if (touchState.joyPointer !== event.pointerId) return;
+      touchState.joyPointer = null;
+      touchState.moveX = 0;
+      touchState.moveY = 0;
+      joy.classList.remove('is-active');
+      if (dom.joyKnob) dom.joyKnob.style.transform = 'translate(-50%, -50%)';
+    };
+    joy.addEventListener('pointerup', stop);
+    joy.addEventListener('pointercancel', stop);
+
+    bindTouchButton('attack', () => {
+      input.attackHeld = true;
+      input.attackQueued = true;
+      Sound.init();
+      aimNearestTarget();
+    }, () => {
+      input.attackHeld = false;
+    });
+    bindTouchButton('heal', () => {
+      Sound.init();
+      aimNearestTarget();
+      requestHeal();
+    });
+    bindTouchButton('shield', () => {
+      Sound.init();
+      aimNearestTarget();
+      if (game.player) tryActivateShield(game.player, nowSec());
+    });
+    bindTouchButton('dodge', () => {
+      Sound.init();
+      aimNearestTarget();
+      requestDash();
+    });
+    bindTouchButton('laser', () => {
+      Sound.init();
+      aimNearestTarget();
+      requestLaser();
+    });
+  }
+
+  function syncTouchHud(p) {
+    if (!dom.touchEls) return;
+    const cds = dom.touchCds;
+    if (cds.attack) cds.attack.textContent = `连斩 ${clamp((p.attackChain || 0) + 1, 1, 3)}/3`;
+    const copy = (target, source) => {
+      if (target && source) target.textContent = source.textContent;
+    };
+    copy(cds.heal, dom.healCd);
+    copy(cds.shield, dom.shieldState);
+    copy(cds.dodge, dom.dashCd);
+    const mark = (id, chip, activeClass = 'is-active', coolingClass = 'is-cooling') => {
+      const el = dom.touchEls[id];
+      if (!el) return;
+      el.classList.toggle(activeClass, !!(chip && chip.classList.contains(activeClass)));
+      el.classList.toggle(coolingClass, !!(chip && chip.classList.contains(coolingClass)));
+    };
+    mark('heal', dom.healChip);
+    mark('shield', dom.shieldChip);
+    mark('dodge', dom.dashChip);
+    const orbStage = isOrbStage();
+    if (dom.touchEls.laser) dom.touchEls.laser.classList.toggle('is-disabled', !orbStage);
+    if (cds.laser) {
+      cds.laser.textContent = orbStage ? (dom.laserState ? dom.laserState.textContent : '0/3') : '第3关';
+    }
+    mark('laser', dom.laserChip);
+  }
+
+  function startControlDrag(id, event) {
+    const el = controlElement(id);
+    if (!el) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startLeft = SETTINGS.layout[id].left;
+    const startBottom = SETTINGS.layout[id].bottom;
+    el.classList.add('is-dragging');
+    try { el.setPointerCapture(event.pointerId); } catch (e) { /* 忽略 */ }
+    const move = (ev) => {
+      const dLeft = ((ev.clientX - startX) / Math.max(1, window.innerWidth)) * 100;
+      const dBottom = ((ev.clientY - startY) / Math.max(1, window.innerHeight)) * 100;
+      SETTINGS.layout[id].left = clamp(startLeft + dLeft, 4, 96);
+      SETTINGS.layout[id].bottom = clamp(startBottom - dBottom, 2, 96);
+      el.style.left = `${SETTINGS.layout[id].left}%`;
+      el.style.bottom = `${SETTINGS.layout[id].bottom}%`;
+    };
+    const done = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', done);
+      el.removeEventListener('pointercancel', done);
+      el.classList.remove('is-dragging');
+      saveSettings();
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', done);
+    el.addEventListener('pointercancel', done);
+  }
+
+  function renderKeymap() {
+    if (!dom.keymapList) return;
+    dom.keymapList.innerHTML = ACTION_ORDER.map((action) => {
+      const meta = ACTION_META[action];
+      return `<div class="keymap-row">`
+        + `<span class="keymap-row__name">${meta.name}<span class="keymap-row__tag">${meta.tag}</span></span>`
+        + `<button type="button" class="keymap-key" data-action="${action}">${keyDisplay(SETTINGS.keys[action])}</button>`
+        + `</div>`;
+    }).join('');
+    for (const btn of dom.keymapList.querySelectorAll('.keymap-key')) {
+      btn.addEventListener('click', () => beginKeyCapture(btn.dataset.action, btn));
+    }
+  }
+
+  function setSegActive(container, value) {
+    if (!container) return;
+    for (const btn of container.querySelectorAll('.seg-btn')) {
+      btn.classList.toggle('is-active', btn.dataset.value === value);
+    }
+  }
+
+  function refreshSettingsUI() {
+    if (dom.volumeRange) dom.volumeRange.value = String(Math.round(SETTINGS.volume * 100));
+    if (dom.volumeValue) dom.volumeValue.textContent = `${Math.round(SETTINGS.volume * 100)}%`;
+    if (dom.muteToggle) dom.muteToggle.setAttribute('aria-checked', SETTINGS.muted ? 'true' : 'false');
+    if (dom.effectsRange) dom.effectsRange.value = String(Math.round(SETTINGS.effects));
+    if (dom.effectsValue) dom.effectsValue.textContent = `${Math.round(SETTINGS.effects)}%`;
+    if (dom.shakeToggle) dom.shakeToggle.setAttribute('aria-checked', SETTINGS.shake ? 'true' : 'false');
+    if (dom.touchScaleRange) dom.touchScaleRange.value = String(Math.round(SETTINGS.touchScale));
+    if (dom.touchScaleValue) dom.touchScaleValue.textContent = `${Math.round(SETTINGS.touchScale)}%`;
+    setSegActive(dom.qualitySeg, SETTINGS.quality);
+    setSegActive(dom.touchModeSeg, SETTINGS.touchMode);
+    renderKeymap();
+    refreshTouchLayout();
+  }
+
+  function beginKeyCapture(action, btn) {
+    keyCaptureAction = action;
+    keyCaptureAt = performance.now();
+    for (const other of dom.keymapList.querySelectorAll('.keymap-key')) {
+      other.classList.remove('is-capturing');
+    }
+    if (btn) {
+      btn.classList.add('is-capturing');
+      btn.textContent = '请按新按键…';
+    }
+    if (dom.keymapHint) {
+      dom.keymapHint.textContent = `正在更换「${ACTION_META[action].name}」：按下新按键，Esc 取消。`;
+    }
+  }
+
+  function assignKeyBinding(action, code) {
+    const normalized = normalizeKeyCode(code);
+    const keyboardOnly = action === 'up' || action === 'down' || action === 'left' || action === 'right' || action === 'run';
+    if (keyboardOnly && normalized.startsWith('Mouse')) {
+      return '移动与奔跑只能绑定键盘按键。';
+    }
+    for (const other of ACTION_ORDER) {
+      if (other !== action && SETTINGS.keys[other] === normalized) {
+        return `「${keyDisplay(normalized)}」已绑定给「${ACTION_META[other].name}」，请换一个按键。`;
+      }
+    }
+    SETTINGS.keys[action] = normalized;
+    saveSettings();
+    return null;
+  }
+
+  function endKeyCapture(message) {
+    keyCaptureAction = null;
+    renderKeymap();
+    if (dom.keymapHint) {
+      dom.keymapHint.textContent = message
+        || '点击右侧按键标签后按下新按键即可更换（支持鼠标左键/右键），按 Esc 取消。';
+    }
+  }
+
+  function enterLayoutEdit() {
+    touchState.editing = true;
+    refreshTouchLayout();
+    if (dom.touchControls) {
+      dom.touchControls.classList.add('is-editing');
+      dom.touchControls.hidden = false;
+    }
+    if (dom.layoutBar) dom.layoutBar.hidden = false;
+    if (dom.screenSettings) dom.screenSettings.hidden = true;
+    updateTouchVisibility();
+  }
+
+  function exitLayoutEdit() {
+    touchState.editing = false;
+    if (dom.touchControls) dom.touchControls.classList.remove('is-editing');
+    if (dom.layoutBar) dom.layoutBar.hidden = true;
+    saveSettings();
+    updateTouchVisibility();
+    if (dom.screenSettings) {
+      dom.screenSettings.hidden = false;
+      refreshSettingsUI();
+    }
+  }
+
+  function openSettings() {
+    if (!dom.screenSettings) return;
+    if (!dom.screenSettings.hidden) return;
+    refreshSettingsUI();
+    const inBattle = game.state === 'playing' || game.state === 'countdown';
+    if (inBattle && !game.paused) {
+      game.paused = true;
+      game.pausedBySettings = true;
+      input.keys.clear();
+      input.attackHeld = false;
+      input.attackQueued = false;
+      resetTouchInput();
+      dom.settingsKicker.textContent = 'PAUSED · 对局已暂停';
+      dom.settingsPauseNote.textContent = '对局已暂停：计时、体力与冷却都不会流逝，关闭设置后继续。';
+    } else {
+      dom.settingsKicker.textContent = 'PAUSE & OPTIONS';
+      dom.settingsPauseNote.textContent = '对局中打开设置会自动暂停，关闭后从暂停处继续。';
+    }
+    dom.screenSettings.hidden = false;
+  }
+
+  function closeSettings() {
+    if (!dom.screenSettings || dom.screenSettings.hidden) return;
+    dom.screenSettings.hidden = true;
+    if (game.pausedBySettings) {
+      game.paused = false;
+      game.pausedBySettings = false;
+    }
+    if (keyCaptureAction) endKeyCapture();
+  }
+
+  function bindSettingsEvents() {
+    const openers = [dom.btnSettings, dom.btnHudSettings];
+    for (const el of openers) {
+      if (!el) continue;
+      el.addEventListener('click', () => {
+        Sound.init();
+        Sound.ui();
+        openSettings();
+      });
+    }
+    if (dom.btnSettingsClose) dom.btnSettingsClose.addEventListener('click', closeSettings);
+    if (dom.btnSettingsDone) dom.btnSettingsDone.addEventListener('click', closeSettings);
+    if (dom.screenSettings) {
+      dom.screenSettings.addEventListener('click', (e) => {
+        if (e.target === dom.screenSettings) closeSettings();
+      });
+    }
+
+    if (dom.settingsTabs) {
+      dom.settingsTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('.settings-tab');
+        if (!tab) return;
+        for (const item of dom.settingsTabs.querySelectorAll('.settings-tab')) {
+          item.classList.toggle('is-active', item === tab);
+        }
+        for (const pane of dom.screenSettings.querySelectorAll('.settings-pane')) {
+          pane.classList.toggle('is-active', pane.dataset.pane === tab.dataset.tab);
+        }
+      });
+    }
+
+    if (dom.volumeRange) {
+      dom.volumeRange.addEventListener('input', () => {
+        SETTINGS.volume = clamp(Number(dom.volumeRange.value) / 100, 0, 1);
+        if (SETTINGS.volume > 0) SETTINGS.muted = false;
+        applyVolume();
+        saveSettings();
+        refreshSettingsUI();
+        Sound.ui();
+      });
+    }
+
+    if (dom.muteToggle) {
+      dom.muteToggle.addEventListener('click', () => {
+        SETTINGS.muted = !SETTINGS.muted;
+        applyVolume();
+        saveSettings();
+        refreshSettingsUI();
+        if (!SETTINGS.muted) Sound.ui();
+      });
+    }
+
+    if (dom.effectsRange) {
+      dom.effectsRange.addEventListener('input', () => {
+        SETTINGS.effects = clamp(Number(dom.effectsRange.value), 0, 100);
+        saveSettings();
+        refreshSettingsUI();
+      });
+    }
+
+    if (dom.shakeToggle) {
+      dom.shakeToggle.addEventListener('click', () => {
+        SETTINGS.shake = !SETTINGS.shake;
+        saveSettings();
+        refreshSettingsUI();
+        Sound.ui();
+      });
+    }
+
+    if (dom.touchScaleRange) {
+      dom.touchScaleRange.addEventListener('input', () => {
+        SETTINGS.touchScale = clamp(Number(dom.touchScaleRange.value), 80, 140);
+        saveSettings();
+        refreshSettingsUI();
+      });
+    }
+
+    const segHandler = (container, onPick) => {
+      if (!container) return;
+      container.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !container.contains(btn)) return;
+        onPick(btn.dataset.value);
+      });
+    };
+
+    segHandler(dom.qualitySeg, (value) => {
+      SETTINGS.quality = value === 'low' || value === 'medium' ? value : 'high';
+      saveSettings();
+      refreshSettingsUI();
+      resizeCanvas();
+      Sound.ui();
+    });
+
+    segHandler(dom.touchModeSeg, (value) => {
+      SETTINGS.touchMode = value === 'on' || value === 'off' ? value : 'auto';
+      saveSettings();
+      refreshSettingsUI();
+      updateTouchVisibility();
+      Sound.ui();
+    });
+
+    if (dom.btnEditLayout) {
+      dom.btnEditLayout.addEventListener('click', () => {
+        if (!touchWanted()) {
+          SETTINGS.touchMode = 'on';
+          saveSettings();
+          refreshSettingsUI();
+        }
+        enterLayoutEdit();
+        Sound.ui();
+      });
+    }
+
+    if (dom.btnLayoutDone) {
+      dom.btnLayoutDone.addEventListener('click', () => {
+        exitLayoutEdit();
+        Sound.ui();
+      });
+    }
+
+    if (dom.btnResetLayout) {
+      dom.btnResetLayout.addEventListener('click', () => {
+        SETTINGS.layout = cloneSettings(DEFAULT_LAYOUT);
+        saveSettings();
+        refreshTouchLayout();
+        Sound.ui();
+      });
+    }
+
+    if (dom.btnResetKeys) {
+      dom.btnResetKeys.addEventListener('click', () => {
+        SETTINGS.keys = cloneSettings(DEFAULT_SETTINGS.keys);
+        saveSettings();
+        refreshSettingsUI();
+        Sound.ui();
+      });
+    }
+
+    if (dom.btnTestSound) {
+      dom.btnTestSound.addEventListener('click', () => {
+        Sound.init();
+        Sound.ui();
+        setTimeout(() => Sound.hit(), 140);
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (!keyCaptureAction) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        endKeyCapture();
+        return;
+      }
+      const action = keyCaptureAction;
+      const failure = assignKeyBinding(action, e.code);
+      endKeyCapture(failure || `「${ACTION_META[action].name}」已改为 ${keyDisplay(e.code)}。`);
+    }, true);
+
+    window.addEventListener('pointerdown', (e) => {
+      if (!keyCaptureAction) return;
+      if (performance.now() - keyCaptureAt < 160) return;
+      if (e.target && typeof e.target.closest === 'function' && !e.target.closest('.keymap-key')) {
+        endKeyCapture();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.pointerType !== 'mouse') {
+        endKeyCapture();
+        return;
+      }
+      const action = keyCaptureAction;
+      const code = `Mouse${e.button}`;
+      const failure = assignKeyBinding(action, code);
+      endKeyCapture(failure || `「${ACTION_META[action].name}」已改为 ${keyDisplay(code)}。`);
+    }, true);
+  }
+
+  function initSettings() {
+    applyVolume();
+    refreshTouchLayout();
+    renderKeymap();
+    if (dom.screenSettings) dom.screenSettings.hidden = true;
+    if (dom.layoutBar) dom.layoutBar.hidden = true;
+  }
 
   function makeFighter(opts) {
     return {
@@ -1464,7 +2268,8 @@
   }
 
   function addBurst(x, y, color, count = 8, speed = 4) {
-    for (let i = 0; i < count; i++) {
+    const total = Math.max(1, Math.round(count * fxScale()));
+    for (let i = 0; i < total; i++) {
       const a = rand(0, TAU);
       const s = rand(speed * 0.35, speed);
       addEffect({
@@ -1752,7 +2557,7 @@
   // 7. 玩家操作
   // =========================================================================
   function updateCursor() {
-    if (game.state === 'playing') {
+    if (game.state === 'playing' && !touchWanted()) {
       dom.cursorAim.hidden = false;
       dom.cursorAim.style.left = `${input.mouseX}px`;
       dom.cursorAim.style.top = `${input.mouseY}px`;
@@ -1762,12 +2567,12 @@
   }
 
   function movementVector() {
-    let x = 0;
-    let y = 0;
-    if (input.keys.has('a')) x -= 1;
-    if (input.keys.has('d')) x += 1;
-    if (input.keys.has('w')) y -= 1;
-    if (input.keys.has('s')) y += 1;
+    let x = touchState.moveX;
+    let y = touchState.moveY;
+    if (actionHeld('left')) x -= 1;
+    if (actionHeld('right')) x += 1;
+    if (actionHeld('up')) y -= 1;
+    if (actionHeld('down')) y += 1;
     return normVec(x, y);
   }
 
@@ -1784,7 +2589,7 @@
     }
 
     const mv = movementVector();
-    const wantRun = input.keys.has('shift');
+    const wantRun = actionHeld('run');
     updateResourcesAndMove(p, dt, now, mv.x, mv.y, wantRun);
 
     const queuedAttack = input.attackQueued;
@@ -3495,6 +4300,7 @@
   // =========================================================================
   function update(dt, now) {
     game.now = now;
+    if (game.paused) return;
     if (usesMazeView()) updateCamera(dt);
     else {
       view.camX = 0;
@@ -3880,6 +4686,7 @@
       dom.laserChip.classList.toggle('is-active', p.laserCharges > 0);
       dom.laserChip.classList.toggle('is-cooling', p.laserCharges <= 0);
     }
+    syncTouchHud(p);
   }
 
   // =========================================================================
@@ -5009,8 +5816,9 @@
   function render(t) {
     drawScreenBackdrop(t);
 
-    const shakeX = game.shake > 0 ? rand(-1, 1) * game.shake * 6 : 0;
-    const shakeY = game.shake > 0 ? rand(-1, 1) * game.shake * 6 : 0;
+    const shakePower = SETTINGS.shake ? game.shake : 0;
+    const shakeX = shakePower > 0 ? rand(-1, 1) * shakePower * 6 : 0;
+    const shakeY = shakePower > 0 ? rand(-1, 1) * shakePower * 6 : 0;
 
     const mazeView = usesMazeView();
     ctx.save();
@@ -5099,42 +5907,74 @@
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 80));
 
     window.addEventListener('keydown', (e) => {
+      if (keyCaptureAction) {
+        e.preventDefault();
+        return;
+      }
+      if (e.code === 'Escape') {
+        if (touchState.editing) {
+          e.preventDefault();
+          exitLayoutEdit();
+          return;
+        }
+        if (!dom.screenSettings.hidden) {
+          e.preventDefault();
+          closeSettings();
+          return;
+        }
+        if (!dom.screenRank.hidden) {
+          e.preventDefault();
+          closeRanking();
+          return;
+        }
+      }
+      const action = actionOfCode(e.code);
+      if (!action) return;
       if (e.repeat) {
-        if (e.code === 'Space' || e.code === 'KeyQ' || e.code === 'KeyE' || e.key === 'f' || e.key === 'F') e.preventDefault();
+        if (action !== 'run') e.preventDefault();
         return;
       }
-      if (e.code === 'Space') {
-        e.preventDefault();
-        requestDash();
-        return;
-      }
-      if (e.code === 'KeyQ') {
-        e.preventDefault();
-        toggleOrbMode();
-        return;
-      }
-      if (e.code === 'KeyE') {
-        e.preventDefault();
-        requestLaser();
-        return;
-      }
-      if (e.key === 'f' || e.key === 'F') {
-        e.preventDefault();
-        requestHeal();
-        return;
-      }
-      const k = e.key.toLowerCase();
-      if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k === 'shift') {
-        input.keys.add(k);
-        if (k === 'w' || k === 'a' || k === 's' || k === 'd') e.preventDefault();
+      switch (action) {
+        case 'attack':
+          e.preventDefault();
+          input.attackHeld = true;
+          input.attackQueued = true;
+          Sound.init();
+          break;
+        case 'shield':
+          e.preventDefault();
+          Sound.init();
+          if (game.player) tryActivateShield(game.player, nowSec());
+          break;
+        case 'dash':
+          e.preventDefault();
+          requestDash();
+          break;
+        case 'heal':
+          e.preventDefault();
+          requestHeal();
+          break;
+        case 'laser':
+          e.preventDefault();
+          requestLaser();
+          break;
+        case 'orb':
+          e.preventDefault();
+          toggleOrbMode();
+          break;
+        default:
+          input.keys.add(e.code);
+          if (action === 'up' || action === 'down' || action === 'left' || action === 'right') e.preventDefault();
       }
     });
 
     window.addEventListener('keyup', (e) => {
-      const k = e.key.toLowerCase();
-      if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k === 'shift') {
-        input.keys.delete(k);
-        if (k === 'w' || k === 'a' || k === 's' || k === 'd') e.preventDefault();
+      const action = actionOfCode(e.code);
+      if (!action) return;
+      if (action === 'attack') {
+        input.attackHeld = false;
+      } else {
+        input.keys.delete(e.code);
       }
     });
 
@@ -5159,7 +5999,7 @@
     }, { passive: true });
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (game.state !== 'playing') return;
+      if (game.state !== 'playing' || game.paused) return;
       if (e.button === 0) {
         e.preventDefault();
         input.attackHeld = true;
@@ -5190,6 +6030,9 @@
     dom.screenRank.addEventListener('click', (e) => {
       if (e.target === dom.screenRank) closeRanking();
     });
+
+    bindSettingsEvents();
+    bindTouchControls();
   }
 
   // =========================================================================
@@ -5204,6 +6047,7 @@
     game.now = now;
 
     update(dt, now);
+    updateTouchVisibility();
     render(now);
 
     if (game.state === 'playing') updateCursor();
@@ -5211,6 +6055,7 @@
   }
 
   function init() {
+    initSettings();
     resizeCanvas();
     bindEvents();
     renderStart();
@@ -5228,6 +6073,7 @@
     window.__ringConfig = CFG;
     window.__ringView = view;
     window.__ringProfile = () => ({ ...profile });
+    window.__ringSettings = () => SETTINGS;
     if (new URLSearchParams(location.search).has('debug')) {
       window.__ringTest = {
         endMatch,
@@ -5249,6 +6095,10 @@
         toggleOrbMode,
         tryFireLaser,
         addLaserCharge,
+        openSettings,
+        closeSettings,
+        enterLayoutEdit,
+        exitLayoutEdit,
         drainLaserCharge,
         setTime(value) { game.time = Math.max(0, Number(value) || 0); },
         setRating(value) {
