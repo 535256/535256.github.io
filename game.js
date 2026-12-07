@@ -669,7 +669,7 @@
     editing: false,
     visible: false
   };
-  // 移动端对局横屏：把整个 #app 旋转 90° 呈现横屏布局，对局结束后恢复竖屏。
+  // 移动端全程横屏：触屏设备统一按横屏界面渲染，竖持时把 #app 旋转 90°。
   const landscapeState = {
     active: false,
     applied: false,
@@ -677,6 +677,7 @@
     w: 0,
     h: 0
   };
+  let landscapeHintShown = false;
   let keyCaptureAction = null;
   let keyCaptureAt = 0;
 
@@ -942,7 +943,8 @@
   }
 
   function updateBattleLandscape() {
-    const active = landscapeState.active && touchWanted();
+    // 触屏设备（粗指针）全程使用横屏界面：竖持时旋转 #app，横持时自然贴合。
+    const active = isCoarsePointer();
     const rotated = active && isPortraitViewport();
     const w = rotated ? window.innerHeight : 0;
     const h = rotated ? window.innerWidth : 0;
@@ -959,23 +961,23 @@
     landscapeState.h = h;
     document.documentElement.classList.toggle('battle-landscape', active);
     document.documentElement.classList.toggle('battle-landscape-rotated', rotated);
+    document.documentElement.classList.toggle('ui-landscape', active);
     if (dom.app) {
       dom.app.style.width = rotated ? `${w}px` : '';
       dom.app.style.height = rotated ? `${h}px` : '';
     }
     resizeCanvas();
-    if (rotated && !wasRotated && game.state !== 'menu') {
-      showToast('横屏模式 · 请横持手机游玩');
+    if (rotated && !wasRotated && !landscapeHintShown) {
+      landscapeHintShown = true;
+      showToast('横屏模式 · 请横持手机');
     }
   }
 
   function enterBattleLandscape() {
-    landscapeState.active = true;
     updateBattleLandscape();
   }
 
   function exitBattleLandscape() {
-    landscapeState.active = false;
     updateBattleLandscape();
   }
 
@@ -6109,6 +6111,7 @@
     initSettings();
     resizeCanvas();
     bindEvents();
+    updateBattleLandscape();
     renderStart();
     updateNames();
     dom.hud.hidden = true;

@@ -66,6 +66,7 @@ button:focus-visible {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+  container-type: size;
   background:
     radial-gradient(ellipse at 50% 40%, rgba(21, 43, 68, 0.6), transparent 55%),
     #04060b;
@@ -89,7 +90,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 18px clamp(18px, 2.4vw, 42px) 14px;
+  padding: 18px clamp(18px, 2.4%, 42px) 14px;
 }
 
 .hud-top {
@@ -643,7 +644,7 @@ kbd {
 .countdown-number {
   position: relative;
   font-family: var(--mono);
-  font-size: clamp(86px, 14vw, 180px);
+  font-size: clamp(86px, 14%, 180px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -706,7 +707,7 @@ kbd {
 
 .start-shell {
   position: relative;
-  width: min(580px, 92vw);
+  width: min(580px, 92%);
   animation: start-in 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -1109,7 +1110,7 @@ kbd {
 }
 
 .matching-card {
-  width: min(430px, 92vw);
+  width: min(430px, 92%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1277,7 +1278,7 @@ kbd {
 
 .result-card {
   position: relative;
-  width: min(520px, 92vw);
+  width: min(520px, 92%);
   padding: 34px 34px 28px;
   text-align: center;
   border: 1px solid rgba(156, 200, 236, 0.16);
@@ -1496,7 +1497,7 @@ kbd {
 }
 
 .rank-card {
-  width: min(820px, 94vw);
+  width: min(820px, 94%);
   max-height: min(90vh, 900px);
   overflow: auto;
   padding: 28px 32px 30px;
@@ -1814,7 +1815,7 @@ kbd {
 
 .toast-layer {
   position: absolute;
-  right: clamp(18px, 2.4vw, 42px);
+  right: clamp(18px, 2.4%, 42px);
   bottom: 85px;
   z-index: 18;
   display: flex;
@@ -1955,7 +1956,7 @@ kbd {
   }
 
   .start-shell {
-    width: min(520px, 94vw);
+    width: min(520px, 94%);
   }
 
   .start-controls {
@@ -2684,7 +2685,7 @@ html.battle-landscape body {
   overscroll-behavior: none;
 }
 
-/* 手机竖持时把对局画面旋转 90° 呈现为横屏；横持（视口已是横屏）时不旋转 */
+/* 手机竖持时把整个应用旋转 90° 呈现横屏界面；横持（视口已是横屏）时不旋转 */
 html.battle-landscape-rotated #app {
   position: fixed;
   left: 50%;
@@ -2694,203 +2695,182 @@ html.battle-landscape-rotated #app {
   overflow: hidden;
 }
 
-/* 竖持手机、对局旋转后打开设置：卡片高度要按 #app（横屏可视区）而不是视口高度计算，
-   否则 88vh 会超出旋转后的可视高度导致底部被裁掉 */
-html.battle-landscape-rotated .screen--settings {
-  padding: 10px;
-}
-
-html.battle-landscape-rotated .screen--settings .settings-card {
-  width: min(900px, 100%);
-  max-height: 100%;
-}
-
-html.battle-landscape-rotated .keymap-list {
-  grid-template-columns: 1fr 1fr;
-  column-gap: 12px;
-}
-
-/* =====================================================================
-   移动端横屏页面布局
-   竖持手机（视口仍是竖屏）时沿用上面的竖屏版式；横持手机时，主页、关卡简报、
-   结算、排行榜、设置都切换为横屏专用的宽版布局。对局本身一律横屏，见 battle-landscape。
-   ===================================================================== */
-@media (orientation: landscape) and (pointer: coarse) and (max-width: 1200px) {
+/* Mobile landscape layout: coarse-pointer devices always use landscape (single source of truth) */
 
   /* ---------- 开始页面：左标题+档案，右关卡+开始按钮 ---------- */
-  .screen--start {
+html.ui-landscape .screen--start {
     padding: 16px 26px;
-  }
+}
 
-  .screen--start .start-shell {
+html.ui-landscape .screen--start .start-shell {
     width: 100%;
     max-width: 1060px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
-    column-gap: clamp(22px, 4vw, 52px);
+    column-gap: clamp(22px, 4%, 52px);
     align-items: start;
-  }
+}
 
-  .start-eyebrow {
+html.ui-landscape .start-eyebrow {
     grid-column: 1;
     grid-row: 1;
     margin-bottom: 4px;
-  }
+}
 
-  .game-title {
+html.ui-landscape .game-title {
     grid-column: 1;
     grid-row: 2;
-    font-size: clamp(30px, 7.4vh, 54px);
+    font-size: clamp(30px, 7.4cqh, 54px);
     line-height: 1;
-  }
+}
 
-  .game-title span {
+html.ui-landscape .game-title span {
     display: inline;
     margin: 0 0 0 4px;
     font-size: 0.42em;
     letter-spacing: 0.28em;
     vertical-align: 0.08em;
-  }
+}
 
-  .game-tagline {
+html.ui-landscape .game-tagline {
     grid-column: 1;
     grid-row: 3;
     margin: 7px 0 12px;
     font-size: 10px;
-  }
+}
 
-  .start-profile {
+html.ui-landscape .start-profile {
     grid-column: 1;
     grid-row: 4;
     margin: 0;
     padding: 9px 12px;
     gap: 12px;
-  }
+}
 
-  .profile-rank {
+html.ui-landscape .profile-rank {
     width: 42px;
     height: 42px;
     font-size: 12px;
-  }
+}
 
-  .profile-rating strong {
+html.ui-landscape .profile-rating strong {
     font-size: 21px;
-  }
+}
 
-  .profile-record {
+html.ui-landscape .profile-record {
     margin-top: 3px;
     font-size: 8px;
-  }
+}
 
-  .profile-progress-label {
+html.ui-landscape .profile-progress-label {
     margin-bottom: 5px;
     font-size: 8px;
-  }
+}
 
-  .campaign-track {
+html.ui-landscape .campaign-track {
     grid-column: 2;
     grid-row: 1 / 3;
     margin-bottom: 8px;
-  }
+}
 
-  .campaign-stage {
+html.ui-landscape .campaign-stage {
     padding: 8px 9px;
     gap: 7px;
-  }
+}
 
-  .campaign-caption {
+html.ui-landscape .campaign-caption {
     grid-column: 2;
     grid-row: 3;
     margin-bottom: 10px;
-  }
+}
 
-  .match-button {
+html.ui-landscape .match-button {
     grid-column: 2;
     grid-row: 4;
     min-height: 56px;
     padding: 10px 22px;
-  }
+}
 
-  .match-button-main {
+html.ui-landscape .match-button-main {
     font-size: 17px;
-  }
+}
 
-  #btnRankings {
+html.ui-landscape #btnRankings {
     grid-column: 2;
     grid-row: 5;
     justify-self: start;
     margin-top: 6px;
-  }
+}
 
   /* 横屏手机上直接用触屏按键，键位提示没有意义 */
-  .start-controls {
+html.ui-landscape .start-controls {
     display: none;
-  }
+}
 
-  .start-foot {
+html.ui-landscape .start-foot {
     display: block;
     grid-column: 1 / -1;
     margin-top: 8px;
-  }
+}
 
-  .start-foot--touch {
+html.ui-landscape .start-foot--touch {
     display: block;
     grid-column: 1 / -1;
     margin-top: 2px;
     font-size: 10px;
-  }
+}
 
   /* ---------- 关卡简报：雷达左、文字右 ---------- */
-  .screen--matching .matching-card {
+html.ui-landscape .screen--matching .matching-card {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 30px;
     row-gap: 2px;
-    width: min(700px, 92vw);
+    width: min(700px, 92%);
     align-items: center;
     text-align: left;
-  }
+}
 
-  .matching-card .radar {
+html.ui-landscape .matching-card .radar {
     grid-column: 1;
     grid-row: 1 / 5;
     width: 128px;
     height: 128px;
     margin: 0;
-  }
+}
 
-  .matching-card .matching-kicker {
+html.ui-landscape .matching-card .matching-kicker {
     grid-column: 2;
     grid-row: 1;
-  }
+}
 
-  .matching-card h2 {
+html.ui-landscape .matching-card h2 {
     grid-column: 2;
     grid-row: 2;
     margin: 4px 0 2px;
     font-size: 22px;
-  }
+}
 
-  .matching-card p {
+html.ui-landscape .matching-card p {
     grid-column: 2;
     grid-row: 3;
     margin: 0;
-  }
+}
 
-  .matching-card .matching-found {
+html.ui-landscape .matching-card .matching-found {
     grid-column: 2;
     grid-row: 4;
     margin-top: 6px;
     padding: 7px 12px;
-  }
+}
 
   /* ---------- 结算：左侧结果、右侧数据与操作 ---------- */
-  .screen--result {
+html.ui-landscape .screen--result {
     padding: 14px 18px;
-  }
+}
 
-  .result-card {
-    width: min(800px, 94vw);
+html.ui-landscape .result-card {
+    width: min(800px, 94%);
     padding: 17px 24px 15px;
     display: grid;
     grid-template-columns: minmax(168px, 0.85fr) minmax(0, 1.15fr);
@@ -2898,87 +2878,87 @@ html.battle-landscape-rotated .keymap-list {
     row-gap: 4px;
     align-items: start;
     text-align: left;
-  }
+}
 
-  .result-emblem {
+html.ui-landscape .result-emblem {
     grid-column: 1;
     grid-row: 1;
     width: 52px;
     height: 52px;
     margin: 0 0 4px;
     font-size: 21px;
-  }
+}
 
-  .result-kicker {
+html.ui-landscape .result-kicker {
     grid-column: 1;
     grid-row: 2;
-  }
+}
 
-  .result-title {
+html.ui-landscape .result-title {
     grid-column: 1;
     grid-row: 3;
     margin: 2px 0 0;
     font-size: 31px;
     letter-spacing: 0.2em;
     text-indent: 0;
-  }
+}
 
-  .result-reason {
+html.ui-landscape .result-reason {
     grid-column: 1;
     grid-row: 4;
     margin: 2px 0 0;
     font-size: 10px;
-  }
+}
 
-  .result-stats {
+html.ui-landscape .result-stats {
     grid-column: 2;
     grid-row: 1 / 3;
-  }
+}
 
-  .result-stat {
+html.ui-landscape .result-stat {
     padding: 9px 6px;
-  }
+}
 
-  .result-stat span {
+html.ui-landscape .result-stat span {
     margin-bottom: 4px;
     font-size: 8px;
-  }
+}
 
-  .result-stat strong {
+html.ui-landscape .result-stat strong {
     font-size: 20px;
-  }
+}
 
-  .result-rank-row {
+html.ui-landscape .result-rank-row {
     grid-column: 2;
     grid-row: 3;
     justify-content: flex-start;
     margin: 8px 0 0;
-  }
+}
 
-  .result-actions {
+html.ui-landscape .result-actions {
     grid-column: 2;
     grid-row: 4;
     margin-top: 8px;
-  }
+}
 
-  .result-actions .button {
+html.ui-landscape .result-actions .button {
     height: 42px;
-  }
+}
 
-  #btnResultRank {
+html.ui-landscape #btnResultRank {
     grid-column: 2;
     grid-row: 5;
     justify-self: end;
     margin: 6px 0 0;
-  }
+}
 
   /* ---------- 排行榜：左列表、右规则 ---------- */
-  .screen--rank {
+html.ui-landscape .screen--rank {
     padding: 12px 16px;
-  }
+}
 
-  .rank-card {
-    width: min(1040px, 96vw);
+html.ui-landscape .rank-card {
+    width: min(1040px, 96%);
     max-height: 100%;
     padding: 14px 20px 16px;
     display: grid;
@@ -2990,171 +2970,163 @@ html.battle-landscape-rotated .keymap-list {
       "mine rules";
     column-gap: 24px;
     align-content: start;
-  }
+}
 
-  .rank-header {
+html.ui-landscape .rank-header {
     grid-area: head;
     align-items: center;
     margin-bottom: 8px;
-  }
+}
 
-  .rank-header h2 {
+html.ui-landscape .rank-header h2 {
     margin: 2px 0 0;
     font-size: 20px;
-  }
+}
 
-  .rank-columns {
+html.ui-landscape .rank-columns {
     grid-area: cols;
     padding: 0 12px 6px;
-  }
+}
 
-  .rank-list {
+html.ui-landscape .rank-list {
     grid-area: list;
-  }
+}
 
-  .rank-row {
+html.ui-landscape .rank-row {
     min-height: 32px;
     padding: 0 12px;
     font-size: 10px;
-  }
+}
 
-  .rank-no {
+html.ui-landscape .rank-no {
     font-size: 13px;
-  }
+}
 
-  .my-rank-panel {
+html.ui-landscape .my-rank-panel {
     grid-area: mine;
     margin-top: 8px;
     padding: 9px 12px;
-  }
+}
 
-  .my-rank-head h3 {
+html.ui-landscape .my-rank-head h3 {
     font-size: 12px;
-  }
+}
 
-  .my-rank-stats {
+html.ui-landscape .my-rank-stats {
     margin-top: 6px;
     gap: 14px;
-  }
+}
 
-  .my-rank-stats strong {
+html.ui-landscape .my-rank-stats strong {
     font-size: 13px;
-  }
+}
 
-  .rank-rules {
+html.ui-landscape .rank-rules {
     grid-area: rules;
     margin-top: 0;
     padding-top: 0;
     border-top: 0;
     overflow: auto;
-  }
+}
 
-  .rank-rules h3 {
+html.ui-landscape .rank-rules h3 {
     margin: 2px 0 8px;
-  }
+}
 
-  .rule-grid {
+html.ui-landscape .rule-grid {
     gap: 8px;
-  }
+}
 
-  .rule-grid > div {
+html.ui-landscape .rule-grid > div {
     padding: 8px 10px;
-  }
+}
 
-  .rule-grid h4 {
+html.ui-landscape .rule-grid h4 {
     margin-bottom: 4px;
     font-size: 8px;
-  }
+}
 
-  .rule-grid p {
+html.ui-landscape .rule-grid p {
     font-size: 8px;
     line-height: 1.6;
-  }
+}
 
   /* ---------- 设置：更宽的卡片 + 键位两列 ---------- */
-  .screen--settings {
+html.ui-landscape .screen--settings {
     padding: 10px;
-  }
+}
 
-  .settings-card {
+html.ui-landscape .settings-card {
     width: min(980px, 100%);
     max-height: 100%;
     border-radius: 16px;
-  }
+}
 
-  .settings-header {
+html.ui-landscape .settings-header {
     padding: 12px 18px 8px;
-  }
+}
 
-  .settings-title h2 {
+html.ui-landscape .settings-title h2 {
     font-size: 19px;
-  }
+}
 
-  .settings-tabs {
+html.ui-landscape .settings-tabs {
     padding: 0 18px 8px;
-  }
+}
 
-  .settings-tab {
+html.ui-landscape .settings-tab {
     flex: 0 0 auto;
     padding: 6px 16px;
     font-size: 12px;
-  }
+}
 
-  .settings-body {
+html.ui-landscape .settings-body {
     padding: 10px 18px 4px;
-  }
+}
 
-  .settings-h3 {
+html.ui-landscape .settings-h3 {
     margin: 2px 0 8px;
     font-size: 11px;
-  }
+}
 
-  .settings-row {
+html.ui-landscape .settings-row {
     padding: 7px 2px;
-  }
+}
 
-  .settings-hint {
+html.ui-landscape .settings-hint {
     margin-top: 6px;
     font-size: 11px;
     line-height: 1.55;
-  }
-
-  .keymap-list {
-    grid-template-columns: 1fr 1fr;
-    column-gap: 12px;
-  }
-
-  .keymap-row {
-    padding: 6px 10px;
-  }
-
-  .keymap-row__name {
-    gap: 8px;
-    font-size: 12px;
-  }
-
-  .keymap-key {
-    min-width: 78px;
-    padding: 6px 10px;
-  }
-
-  .settings-footer {
-    padding: 10px 18px 12px;
-  }
-
-  .settings-note {
-    min-width: 150px;
-    font-size: 11px;
-  }
-
-  .settings-range {
-    width: 150px;
-  }
 }
 
-/* keep result card inside the rotated battle viewport */
-html.battle-landscape-rotated .screen--result .result-card {
-  animation: none;
-  transform: scale(0.82);
-  transform-origin: center center;
+html.ui-landscape .keymap-list {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+}
+
+html.ui-landscape .keymap-row {
+    padding: 6px 10px;
+}
+
+html.ui-landscape .keymap-row__name {
+    gap: 8px;
+    font-size: 12px;
+}
+
+html.ui-landscape .keymap-key {
+    min-width: 78px;
+    padding: 6px 10px;
+}
+
+html.ui-landscape .settings-footer {
+    padding: 10px 18px 12px;
+}
+
+html.ui-landscape .settings-note {
+    min-width: 150px;
+    font-size: 11px;
+}
+
+html.ui-landscape .settings-range {
+    width: 150px;
 }
