@@ -244,6 +244,7 @@
   };
 
   const dom = {
+    app: $('app'),
     hud: $('hud'),
     screenStart: $('screenStart'),
     screenMatching: $('screenMatching'),
@@ -381,8 +382,12 @@
   }
 
   function resizeCanvas() {
-    view.w = Math.max(320, window.innerWidth);
-    view.h = Math.max(320, window.innerHeight);
+    // 取 #app 的逻辑尺寸而不是 CSS 变换后的矩形：移动端横屏模式会把 #app 旋转 90°，
+    // 此时 getBoundingClientRect 的宽高是交换过的，会导致画布按竖屏尺寸渲染。
+    const appW = dom.app ? dom.app.clientWidth : 0;
+    const appH = dom.app ? dom.app.clientHeight : 0;
+    view.w = Math.max(320, appW || window.innerWidth);
+    view.h = Math.max(320, appH || window.innerHeight);
     view.dpr = Math.min(qualityDprCap(), window.devicePixelRatio || 1);
     canvas.width = Math.floor(view.w * view.dpr);
     canvas.height = Math.floor(view.h * view.dpr);
@@ -664,6 +669,14 @@
     editing: false,
     visible: false
   };
+  // 移动端对局横屏：把整个 #app 旋转 90° 呈现横屏布局，对局结束后恢复竖屏。
+  const landscapeState = {
+    active: false,
+    applied: false,
+    rotated: false,
+    w: 0,
+    h: 0
+  };
   let keyCaptureAction = null;
   let keyCaptureAt = 0;
 
@@ -809,29 +822,6 @@
     return game.state === 'playing' && !game.paused && !touchState.editing;
   }
 
-  function aimNearestTarget() {
-    if (!touchWanted() || !game.player) return;
-    const p = game.player;
-    const candidates = [];
-    if (game.enemy && !game.enemy.dead) candidates.push(game.enemy);
-    for (const m of game.monsters) {
-      if (m && !m.dead) candidates.push(m);
-    }
-    let best = null;
-    let bestDist = Infinity;
-    for (const c of candidates) {
-      const d = distXY(p.x, p.y, c.x, c.y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = c;
-      }
-    }
-    if (!best) return;
-    const screen = worldToScreen(best.x, best.y);
-    input.mouseX = screen.x + view.left;
-    input.mouseY = screen.y + view.top;
-  }
-
   function updateJoystick(event) {
     if (!dom.joyBase || !dom.joyKnob) return;
     const rect = dom.joyBase.getBoundingClientRect();
@@ -844,6 +834,13 @@
     if (mag > travel && mag > 0) {
       dx = (dx / mag) * travel;
       dy = (dy / mag) * travel;
+    }
+    if (landscapeState.rotated) {
+      // #app 被旋转了 90°，把屏幕上的拖动方向换算回游戏内方向
+      const vx = dx;
+      const vy = dy;
+      dx = vy;
+      dy = -vx;
     }
     dom.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     const dead = travel * 0.22;
@@ -919,30 +916,67 @@
       input.attackHeld = true;
       input.attackQueued = true;
       Sound.init();
-      aimNearestTarget();
     }, () => {
       input.attackHeld = false;
     });
     bindTouchButton('heal', () => {
       Sound.init();
-      aimNearestTarget();
       requestHeal();
     });
     bindTouchButton('shield', () => {
       Sound.init();
-      aimNearestTarget();
       if (game.player) tryActivateShield(game.player, nowSec());
     });
     bindTouchButton('dodge', () => {
       Sound.init();
-      aimNearestTarget();
       requestDash();
     });
     bindTouchButton('laser', () => {
       Sound.init();
-      aimNearestTarget();
       requestLaser();
     });
+  }
+
+  function isPortraitViewport() {
+    return window.innerHeight > window.innerWidth;
+  }
+
+  function updateBattleLandscape() {
+    const active = landscapeState.active && touchWanted();
+    const rotated = active && isPortraitViewport();
+    const w = rotated ? window.innerHeight : 0;
+    const h = rotated ? window.innerWidth : 0;
+    if (active === landscapeState.applied
+      && rotated === landscapeState.rotated
+      && w === landscapeState.w
+      && h === landscapeState.h) {
+      return;
+    }
+    const wasRotated = landscapeState.rotated;
+    landscapeState.applied = active;
+    landscapeState.rotated = rotated;
+    landscapeState.w = w;
+    landscapeState.h = h;
+    document.documentElement.classList.toggle('battle-landscape', active);
+    document.documentElement.classList.toggle('battle-landscape-rotated', rotated);
+    if (dom.app) {
+      dom.app.style.width = rotated ? `${w}px` : '';
+      dom.app.style.height = rotated ? `${h}px` : '';
+    }
+    resizeCanvas();
+    if (rotated && !wasRotated && game.state !== 'menu') {
+      showToast('横屏模式 · 请横持手机游玩');
+    }
+  }
+
+  function enterBattleLandscape() {
+    landscapeState.active = true;
+    updateBattleLandscape();
+  }
+
+  function exitBattleLandscape() {
+    landscapeState.active = false;
+    updateBattleLandscape();
   }
 
   function syncTouchHud(p) {
@@ -1232,6 +1266,7 @@
       saveSettings();
       refreshSettingsUI();
       updateTouchVisibility();
+      updateBattleLandscape();
       Sound.ui();
     });
 
@@ -2128,6 +2163,7 @@
     hideAllScreens();
     resetMatchEntities(game.pendingOpponent, game.pendingMap, game.pendingStage);
     game.state = 'countdown';
+    enterBattleLandscape();
     resizeCanvas();
     updateCamera(1);
     dom.hud.hidden = false;
@@ -2184,6 +2220,7 @@
     game.respawnQueue = [];
     view.camX = 0;
     view.camY = 0;
+    exitBattleLandscape();
     hideAllScreens();
     dom.screenStart.hidden = false;
     dom.hud.hidden = true;
@@ -2583,12 +2620,20 @@
     updateHeal(p, dt, now);
     updateShield(p, now);
 
-    const aim = screenToWorld(input.mouseX, input.mouseY);
-    if (Number.isFinite(aim.x) && Number.isFinite(aim.y) && distXY(aim.x, aim.y, p.x, p.y) > 0.05) {
-      p.facing = Math.atan2(aim.y - p.y, aim.x - p.x);
+    const mv = movementVector();
+    if (touchWanted()) {
+      // 触屏操作：角色朝向与摇杆（移动方向键）的输入方向保持一致。
+      // 摇杆回中时保留上一帧朝向，避免松手后角色乱转。
+      if (Math.hypot(mv.x, mv.y) > 0.05) {
+        p.facing = Math.atan2(mv.y, mv.x);
+      }
+    } else {
+      const aim = screenToWorld(input.mouseX, input.mouseY);
+      if (Number.isFinite(aim.x) && Number.isFinite(aim.y) && distXY(aim.x, aim.y, p.x, p.y) > 0.05) {
+        p.facing = Math.atan2(aim.y - p.y, aim.x - p.x);
+      }
     }
 
-    const mv = movementVector();
     const wantRun = actionHeld('run');
     updateResourcesAndMove(p, dt, now, mv.x, mv.y, wantRun);
 
@@ -4377,6 +4422,7 @@
   // =========================================================================
   function showResultScreen() {
     if (!game.result) return;
+    exitBattleLandscape();
     dom.screenResult.hidden = false;
     dom.cursorAim.hidden = true;
     const r = game.result;
@@ -5903,8 +5949,14 @@
   // 14. 事件绑定
   // =========================================================================
   function bindEvents() {
-    window.addEventListener('resize', resizeCanvas);
-    window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 80));
+    window.addEventListener('resize', () => {
+      updateBattleLandscape();
+      resizeCanvas();
+    });
+    window.addEventListener('orientationchange', () => setTimeout(() => {
+      updateBattleLandscape();
+      resizeCanvas();
+    }, 80));
 
     window.addEventListener('keydown', (e) => {
       if (keyCaptureAction) {
@@ -6099,6 +6151,9 @@
         closeSettings,
         enterLayoutEdit,
         exitLayoutEdit,
+        enterBattleLandscape,
+        exitBattleLandscape,
+        updateBattleLandscape,
         drainLaserCharge,
         setTime(value) { game.time = Math.max(0, Number(value) || 0); },
         setRating(value) {

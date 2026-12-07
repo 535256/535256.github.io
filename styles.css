@@ -2676,3 +2676,20 @@ kbd {
   }
 }
 
+
+/* ================= 移动端横屏对局 ================= */
+html.battle-landscape,
+html.battle-landscape body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* 手机竖持时把对局画面旋转 90° 呈现为横屏；横持（视口已是横屏）时不旋转 */
+html.battle-landscape-rotated #app {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: 50% 50%;
+  overflow: hidden;
+}
