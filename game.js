@@ -4725,6 +4725,9 @@
       dom.matchButtonMain.textContent = '开始闯关';
       dom.matchButtonSub.textContent = stage.tag;
     }
+    if (unlocked > 1 && selectionStage == null && !profile.cleared) {
+      dom.stageCaption.insertAdjacentHTML('beforeend', ' · <span class="campaign-hint">点击已通关关卡可重玩</span>');
+    }
     const diffMeta = DIFFICULTY_META[SETTINGS.difficulty] || DIFFICULTY_META.hell;
     dom.stageCaption.insertAdjacentHTML('beforeend', ` <span class="stage-difficulty">难度「${diffMeta.name}」</span>`);
   }
@@ -6316,12 +6319,16 @@
           showToast(`击败第 ${stageNo - 1} 关的 AI 角色后才能选择第 ${stageNo} 关`, 'warn');
           return;
         }
+        if (campaignSelection === stageNo) return;
         campaignSelection = stageNo;
         Sound.init();
         Sound.ui();
         renderStart();
       };
       node.addEventListener('click', pick);
+      node.addEventListener('pointerup', (event) => {
+        if (event.pointerType === 'touch' || event.pointerType === 'pen') pick();
+      });
       node.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

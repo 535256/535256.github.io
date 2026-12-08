@@ -960,6 +960,8 @@ kbd {
 
 .campaign-stage.is-selectable {
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .campaign-stage.is-selectable:hover {
@@ -989,6 +991,11 @@ kbd {
   color: #6b849a;
   font-size: 8px;
   letter-spacing: 0.08em;
+}
+
+.campaign-hint {
+  color: var(--cyan);
+  opacity: 0.9;
 }
 
 .campaign-caption strong {
@@ -2842,7 +2849,8 @@ html.ui-landscape .campaign-track {
 }
 
 html.ui-landscape .campaign-stage {
-    padding: 6px;
+    min-height: 46px;
+    padding: 8px 6px;
     gap: 5px;
 }
 
