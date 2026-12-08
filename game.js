@@ -106,9 +106,10 @@
   const STAGE_INFO = {
     1: { stage: 1, key: 'arena', name: '竞技场', fullName: '竞技场地图', tag: 'STAGE 1 · ARENA' },
     2: { stage: 2, key: 'maze', name: '迷雾迷宫', fullName: '迷雾迷宫', tag: 'STAGE 2 · MAZE' },
-    3: { stage: 3, key: 'arena', name: '远攻竞技场', fullName: '竞技场地图 · 小球激光', tag: 'STAGE 3 · ORB LASER' }
+    3: { stage: 3, key: 'arena', name: '远攻竞技场', fullName: '竞技场地图 · 小球激光', tag: 'STAGE 3 · ORB LASER' },
+    4: { stage: 4, key: 'maze', name: '小球迷宫', fullName: '迷雾迷宫 · 小球激光', tag: 'STAGE 4 · MAZE ORB' }
   };
-  const LAST_STAGE = 3;
+  const LAST_STAGE = 4;
 
   const $ = (id) => document.getElementById(id);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -305,6 +306,8 @@
     stageNode1: $('stageNode1'),
     stageNode2: $('stageNode2'),
     stageNode3: $('stageNode3'),
+    stageNode4: $('stageNode4'),
+    stageLink3: $('stageLink3'),
     stageLink: $('stageLink'),
     stageLink2: $('stageLink2'),
     stageCaption: $('stageCaption'),
@@ -585,8 +588,8 @@
     shield: { name: '护盾', tag: '战斗' },
     dash: { name: '瞬移（闪避）', tag: '战斗' },
     heal: { name: '持续回血', tag: '战斗' },
-    laser: { name: '激光束', tag: '第三关' },
-    orb: { name: '小球模式切换', tag: '第三关' },
+    laser: { name: '激光束', tag: '第 3 / 4 关' },
+    orb: { name: '小球模式切换', tag: '第 3 / 4 关' },
     run: { name: '奔跑', tag: '移动' }
   };
   const TOUCH_CONTROL_IDS = ['joystick', 'attack', 'heal', 'shield', 'dodge', 'laser'];
@@ -1055,7 +1058,7 @@
     const orbStage = isOrbStage();
     if (dom.touchEls.laser) dom.touchEls.laser.classList.toggle('is-disabled', !orbStage);
     if (cds.laser) {
-      cds.laser.textContent = orbStage ? (dom.laserState ? dom.laserState.textContent : '0/3') : '第3关';
+      cds.laser.textContent = orbStage ? (dom.laserState ? dom.laserState.textContent : '0/3') : '—';
     }
     mark('laser', dom.laserChip);
   }
@@ -1498,7 +1501,7 @@
   }
 
   const isMazeMap = () => game.map === 'maze' && !!game.maze;
-  const isOrbStage = () => game.stage === 3;
+  const isOrbStage = () => game.stage === 3 || game.stage === 4;
 
   function makeOrb(owner) {
     const side = owner.isPlayer ? -1 : 1;
@@ -1575,7 +1578,7 @@
   function requestLaser() {
     if (game.state !== 'playing' || !game.player) return;
     if (!isOrbStage()) {
-      showToast('激光束仅在第 3 关可用', 'warn');
+      showToast('激光束仅在第 3 / 4 关可用', 'warn');
       return;
     }
     if (!tryFireLaser(game.player, nowSec())) {
@@ -1587,7 +1590,7 @@
     const p = game.player;
     if (game.state !== 'playing' || !p || !p.orb || p.orb.dead) return;
     if (!isOrbStage()) {
-      showToast('远攻小球仅在第 3 关可用', 'warn');
+      showToast('远攻小球仅在第 3 / 4 关可用', 'warn');
       return;
     }
     p.orb.mode = p.orb.mode === 1 ? 2 : 1;
@@ -2126,7 +2129,7 @@
       isPlayer: false, name: opponent.name, rating: opponent.rating,
       x: enemyStart.x, y: enemyStart.y, facing: Math.PI
     });
-    if (game.stage === 3) {
+    if (isOrbStage()) {
       game.player.orb = makeOrb(game.player);
       game.enemy.orb = makeOrb(game.enemy);
       game.orbs = [game.player.orb, game.enemy.orb];
@@ -2222,7 +2225,9 @@
       ? '击败 AI 角色即可解锁第 2 关'
       : game.pendingStage === 2
         ? '击败 AI 角色即可解锁第 3 关'
-        : '击败 AI 角色即可完成本次闯关';
+        : game.pendingStage === 3
+          ? '击败 AI 角色即可解锁第 4 关'
+          : '击败 AI 角色即可完成本次闯关';
     dom.matchingFound.hidden = true;
     dom.foundName.textContent = game.pendingOpponent.name;
     const tier = tierFor(game.pendingOpponent.rating);
@@ -2255,7 +2260,7 @@
     dom.cursorAim.hidden = true;
     const stage = stageInfo(game.stage);
     dom.countdownSub.textContent = game.map === 'maze'
-      ? `第 ${game.stage} 关 · ${stage.name} · 视野 4.5U · 倒计时结束后开始计时`
+      ? `第 ${game.stage} 关 · ${stage.name} · 视野 4.5U${isOrbStage() ? ' · 小球激光' : ''} · 倒计时结束后开始计时`
       : `第 ${game.stage} 关 · ${stage.name} · 双方已就位 · 倒计时结束后开始计时`;
     updateCountdownLabel(3, true);
     updateNames();
@@ -2325,8 +2330,8 @@
     void dom.countdownNumber.offsetWidth;
     dom.countdownNumber.style.animation = '';
     const mapHint = game.map === 'maze'
-      ? '迷雾迷宫 · 视野受限 · '
-      : (game.stage === 3 ? '远攻小球 · 激光束 · ' : '');
+      ? (isOrbStage() ? '迷雾迷宫 · 小球激光 · 视野受限 · ' : '迷雾迷宫 · 视野受限 · ')
+      : (isOrbStage() ? '远攻小球 · 激光束 · ' : '');
     dom.countdownSub.textContent = number === 3
       ? `第 ${game.stage || profile.stage} 关 · ${mapHint}双方已就位 · 倒计时结束后开始计时`
       : '准备战斗 · 倒计时期间无法行动';
@@ -4582,7 +4587,7 @@
     const stage = stageInfo(profile.stage);
     const stage1Done = profile.stage > 1 || profile.cleared;
     const stage2Done = profile.stage > 2 || profile.cleared;
-    const stage3Active = profile.stage === 3 && !profile.cleared;
+    const stage3Done = profile.stage > 3 || profile.cleared;
     dom.stageNode1.classList.toggle('is-active', !stage1Done && !profile.cleared);
     dom.stageNode1.classList.toggle('is-cleared', stage1Done);
     dom.stageNode1.classList.remove('is-locked');
@@ -4590,16 +4595,24 @@
     dom.stageNode2.classList.toggle('is-cleared', stage2Done);
     dom.stageNode2.classList.toggle('is-locked', profile.stage < 2 && !profile.cleared);
     dom.stageLink.classList.toggle('is-open', stage1Done);
-    dom.stageNode3.classList.toggle('is-active', stage3Active);
-    dom.stageNode3.classList.toggle('is-cleared', !!profile.cleared);
+    dom.stageNode3.classList.toggle('is-active', profile.stage === 3 && !profile.cleared);
+    dom.stageNode3.classList.toggle('is-cleared', stage3Done);
     dom.stageNode3.classList.toggle('is-locked', profile.stage < 3 && !profile.cleared);
     dom.stageLink2.classList.toggle('is-open', stage2Done);
+    dom.stageNode4.classList.toggle('is-active', profile.stage === 4 && !profile.cleared);
+    dom.stageNode4.classList.toggle('is-cleared', !!profile.cleared);
+    dom.stageNode4.classList.toggle('is-locked', profile.stage < 4 && !profile.cleared);
+    dom.stageLink3.classList.toggle('is-open', stage3Done);
     if (profile.cleared) {
       dom.stageCaption.innerHTML = '<strong>闯关完成</strong> · 点击下方重新开始闯关';
       dom.matchButtonMain.textContent = '重新开始闯关';
       dom.matchButtonSub.textContent = 'CAMPAIGN CLEARED';
+    } else if (profile.stage === 4) {
+      dom.stageCaption.innerHTML = '第 4 关已解锁 · <strong>击败 AI 角色即可完成闯关</strong>';
+      dom.matchButtonMain.textContent = '继续闯关';
+      dom.matchButtonSub.textContent = stage.tag;
     } else if (profile.stage === 3) {
-      dom.stageCaption.innerHTML = '第 3 关已解锁 · <strong>击败 AI 角色即可完成闯关</strong>';
+      dom.stageCaption.innerHTML = '第 3 关已解锁 · <strong>击败 AI 角色才能解锁第 4 关</strong>';
       dom.matchButtonMain.textContent = '继续闯关';
       dom.matchButtonSub.textContent = stage.tag;
     } else if (profile.stage === 2) {
@@ -4739,7 +4752,9 @@
     const elapsed = Math.min(CFG.MATCH_LIMIT, game.time);
     dom.matchTimer.textContent = fmtTime(elapsed);
     dom.matchTimer.classList.toggle('is-danger', game.state === 'playing' && elapsed >= CFG.MATCH_LIMIT - 30);
-    const mapTag = game.map === 'maze' ? '迷雾迷宫 · 视野 4.5U' : (isOrbStage() ? '远攻竞技场' : '竞技场');
+    const mapTag = game.map === 'maze'
+      ? (isOrbStage() ? '迷雾迷宫 · 小球激光 · 视野 4.5U' : '迷雾迷宫 · 视野 4.5U')
+      : (isOrbStage() ? '远攻竞技场' : '竞技场');
     const stageTag = `第 ${game.stage || profile.stage} 关`;
     if (game.state === 'countdown') {
       dom.matchSub.textContent = `${stageTag} · ${mapTag} · 准备阶段 · 倒计时结束后计时`;

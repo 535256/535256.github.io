@@ -2796,8 +2796,17 @@ html.ui-landscape .campaign-track {
 }
 
 html.ui-landscape .campaign-stage {
-    padding: 8px 9px;
-    gap: 7px;
+    padding: 6px;
+    gap: 5px;
+}
+
+html.ui-landscape .campaign-num {
+    font-size: 10px;
+}
+
+html.ui-landscape .campaign-copy strong {
+    font-size: 9px;
+    letter-spacing: 0;
 }
 
 html.ui-landscape .campaign-caption {
