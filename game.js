@@ -200,6 +200,7 @@
   }
 
   let profile = loadProfile();
+  let campaignSelection = null;
 
   const BOT_LEADERBOARD = [
     { name: '夜刃', rating: 286 },
@@ -2243,24 +2244,33 @@
   function resetCampaign() {
     profile.stage = 1;
     profile.cleared = false;
+    campaignSelection = null;
     saveProfile();
   }
 
+  function campaignUnlockedStage() {
+    return profile.cleared ? LAST_STAGE : clamp(Math.floor(Number(profile.stage) || 1), 1, LAST_STAGE);
+  }
+
+  function isCampaignReplay(stageNo) {
+    return profile.cleared || stageNo !== profile.stage;
+  }
+
   function handleStartButton() {
-    if (profile.cleared) resetCampaign();
+    if (profile.cleared && campaignSelection == null) campaignSelection = 1;
     startMatchmaking();
   }
 
   function handleResultPrimary() {
     if (!game.result) return;
-    if (game.result.completed) resetCampaign();
+    if (game.result.completed) campaignSelection = 1;
     startMatchmaking();
   }
 
-  function chooseMatchMap() {
+  function chooseMatchMap(stageNo) {
     const forced = new URLSearchParams(location.search).get('map');
     if (forced === 'arena' || forced === 'maze') return forced;
-    return stageInfo(profile.stage).key;
+    return stageInfo(stageNo || profile.stage).key;
   }
 
   function startMatchmaking() {
@@ -2273,19 +2283,26 @@
     dom.cursorAim.hidden = true;
     game.state = 'matching';
     game.pendingOpponent = makeOpponent();
-    game.pendingStage = profile.stage;
-    game.pendingMap = chooseMatchMap();
+    const unlocked = campaignUnlockedStage();
+    const targetStage = campaignSelection != null && campaignSelection >= 1 && campaignSelection <= unlocked
+      ? campaignSelection
+      : profile.stage;
+    const replay = isCampaignReplay(targetStage);
+    game.pendingStage = targetStage;
+    game.pendingMap = chooseMatchMap(targetStage);
     const mapInfo = MAP_INFO[game.pendingMap];
     const stage = stageInfo(game.pendingStage);
     dom.screenMatching.hidden = false;
     dom.matchingTitle.textContent = `第 ${game.pendingStage} 关 · ${stage.name}`;
-    dom.matchingText.textContent = game.pendingStage === 1
-      ? '击败 AI 角色即可解锁第 2 关'
-      : game.pendingStage === 2
-        ? '击败 AI 角色即可解锁第 3 关'
-        : game.pendingStage === 3
-          ? '击败 AI 角色即可解锁第 4 关'
-          : '击败 AI 角色即可完成本次闯关';
+    dom.matchingText.textContent = replay
+      ? `重玩第 ${game.pendingStage} 关 · 不会改变闯关进度`
+      : game.pendingStage === 1
+        ? '击败 AI 角色即可解锁第 2 关'
+        : game.pendingStage === 2
+          ? '击败 AI 角色即可解锁第 3 关'
+          : game.pendingStage === 3
+            ? '击败 AI 角色即可解锁第 4 关'
+            : '击败 AI 角色即可完成本次闯关';
     dom.matchingFound.hidden = true;
     dom.foundName.textContent = game.pendingOpponent.name;
     const tier = tierFor(game.pendingOpponent.rating);
@@ -2661,9 +2678,10 @@
     const actualDelta = after - before;
     const stageAtStart = clamp(Math.floor(Number(game.stage) || 1), 1, LAST_STAGE);
     const aiKilled = !!(game.enemy && (game.enemy.dead || game.enemy.hp <= 0));
+    const replay = isCampaignReplay(stageAtStart);
     let advanced = false;
     let completed = false;
-    if (outcome === 'win' && aiKilled) {
+    if (outcome === 'win' && aiKilled && !replay) {
       if (stageAtStart < LAST_STAGE) {
         profile.stage = stageAtStart + 1;
         advanced = true;
@@ -2680,7 +2698,9 @@
 
     game.result = {
       outcome,
-      reason: outcome === 'win' && !aiKilled ? `${reason} · 未击杀 AI，无法进入下一关` : reason,
+      reason: outcome === 'win' && !aiKilled
+        ? `${reason} · 未击杀 AI，${replay ? '重玩本关不计闯关进度' : '无法进入下一关'}`
+        : reason,
       duration: game.time,
       before,
       after,
@@ -2693,10 +2713,14 @@
       stage: stageAtStart,
       aiKilled,
       advanced,
-      completed
+      completed,
+      replay
     };
 
-    if (outcome === 'win' && advanced) {
+    if (outcome === 'win' && replay) {
+      announce('重玩完成', `第 ${stageAtStart} 关 · 闯关进度保持不变`, 'normal', 1600);
+      Sound.win();
+    } else if (outcome === 'win' && advanced) {
       const next = stageInfo(stageAtStart + 1);
       announce('关卡通过', `第 ${stageAtStart + 1} 关 · ${next.name}已解锁`, 'normal', 1800);
       Sound.win();
@@ -4592,23 +4616,27 @@
     const card = dom.resultCard;
     card.classList.remove('is-win', 'is-lose', 'is-draw');
     card.classList.add(r.outcome === 'win' ? 'is-win' : r.outcome === 'lose' ? 'is-lose' : 'is-draw');
-    dom.resultKicker.textContent = r.completed
-      ? `STAGE ${r.stage} CLEARED · 闯关完成`
-      : r.advanced
-        ? `STAGE ${r.stage} CLEARED · 第 ${r.stage + 1} 关解锁`
-        : r.outcome === 'win'
-          ? 'NO KILL · 本关未通过'
-          : r.outcome === 'lose'
-            ? 'STAGE FAILED · 本关未通过'
-            : 'STAGE DRAW · 本关未通过';
+    dom.resultKicker.textContent = r.replay
+      ? `STAGE ${r.stage} · REPLAY · 重玩关卡`
+      : r.completed
+        ? `STAGE ${r.stage} CLEARED · 闯关完成`
+        : r.advanced
+          ? `STAGE ${r.stage} CLEARED · 第 ${r.stage + 1} 关解锁`
+          : r.outcome === 'win'
+            ? 'NO KILL · 本关未通过'
+            : r.outcome === 'lose'
+              ? 'STAGE FAILED · 本关未通过'
+              : 'STAGE DRAW · 本关未通过';
     dom.resultEmblem.textContent = r.outcome === 'win' ? '胜' : r.outcome === 'lose' ? '败' : '和';
     dom.resultTitle.textContent = r.outcome === 'win' ? '胜利' : r.outcome === 'lose' ? '失败' : '平局';
     dom.resultReason.textContent = r.reason;
-    dom.btnAgain.textContent = r.advanced
-      ? `进入第 ${r.stage + 1} 关`
-      : r.completed
-        ? '重新开始闯关'
-        : `重新挑战第 ${r.stage} 关`;
+    dom.btnAgain.textContent = r.replay
+      ? `重玩第 ${r.stage} 关`
+      : r.advanced
+        ? `进入第 ${r.stage + 1} 关`
+        : r.completed
+          ? '重新开始闯关'
+          : `重新挑战第 ${r.stage} 关`;
     dom.resultDuration.textContent = fmtTime(r.duration);
     const deltaText = r.delta > 0 ? `+${r.delta}` : String(r.delta);
     dom.resultDelta.textContent = deltaText;
@@ -4646,6 +4674,17 @@
     const stage1Done = profile.stage > 1 || profile.cleared;
     const stage2Done = profile.stage > 2 || profile.cleared;
     const stage3Done = profile.stage > 3 || profile.cleared;
+    const unlocked = campaignUnlockedStage();
+    const selected = campaignSelection != null && campaignSelection >= 1 && campaignSelection <= unlocked
+      ? campaignSelection
+      : null;
+    const selectionStage = selected != null && (profile.cleared || selected !== profile.stage) ? selected : null;
+    [dom.stageNode1, dom.stageNode2, dom.stageNode3, dom.stageNode4].forEach((node, idx) => {
+      const n = idx + 1;
+      const selectable = n <= unlocked;
+      node.classList.toggle('is-selectable', selectable);
+      node.classList.toggle('is-selected', selectable && campaignSelection === n);
+    });
     dom.stageNode1.classList.toggle('is-active', !stage1Done && !profile.cleared);
     dom.stageNode1.classList.toggle('is-cleared', stage1Done);
     dom.stageNode1.classList.remove('is-locked');
@@ -4661,8 +4700,12 @@
     dom.stageNode4.classList.toggle('is-cleared', !!profile.cleared);
     dom.stageNode4.classList.toggle('is-locked', profile.stage < 4 && !profile.cleared);
     dom.stageLink3.classList.toggle('is-open', stage3Done);
-    if (profile.cleared) {
-      dom.stageCaption.innerHTML = '<strong>闯关完成</strong> · 点击下方重新开始闯关';
+    if (selectionStage != null) {
+      dom.stageCaption.innerHTML = `重玩第 ${selectionStage} 关 · <strong>不会改变闯关进度</strong>`;
+      dom.matchButtonMain.textContent = `重玩第 ${selectionStage} 关`;
+      dom.matchButtonSub.textContent = `STAGE ${selectionStage} · REPLAY`;
+    } else if (profile.cleared) {
+      dom.stageCaption.innerHTML = '<strong>闯关完成</strong> · 点击关卡节点可重玩，或重新开始闯关';
       dom.matchButtonMain.textContent = '重新开始闯关';
       dom.matchButtonSub.textContent = 'CAMPAIGN CLEARED';
     } else if (profile.stage === 4) {
@@ -6260,6 +6303,32 @@
 
     bindSettingsEvents();
     bindTouchControls();
+    bindCampaignNodes();
+  }
+
+  function bindCampaignNodes() {
+    [dom.stageNode1, dom.stageNode2, dom.stageNode3, dom.stageNode4].forEach((node, idx) => {
+      const stageNo = idx + 1;
+      node.setAttribute('role', 'button');
+      node.tabIndex = 0;
+      const pick = () => {
+        if (stageNo > campaignUnlockedStage()) {
+          showToast(`击败第 ${stageNo - 1} 关的 AI 角色后才能选择第 ${stageNo} 关`, 'warn');
+          return;
+        }
+        campaignSelection = stageNo;
+        Sound.init();
+        Sound.ui();
+        renderStart();
+      };
+      node.addEventListener('click', pick);
+      node.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          pick();
+        }
+      });
+    });
   }
 
   // =========================================================================
@@ -6341,6 +6410,7 @@
           profile.draws = 0;
           profile.stage = 1;
           profile.cleared = false;
+          campaignSelection = null;
           game.stage = 1;
           saveProfile();
           renderStart();
@@ -6350,10 +6420,15 @@
         setStage(value, cleared = false) {
           profile.stage = clamp(Math.floor(Number(value) || 1), 1, LAST_STAGE);
           profile.cleared = !!cleared;
+          campaignSelection = null;
           game.stage = profile.stage;
           saveProfile();
           renderStart();
           updateHud();
+        },
+        selectStage(value) {
+          campaignSelection = value == null ? null : clamp(Math.floor(Number(value) || 1), 1, LAST_STAGE);
+          renderStart();
         },
         mazeEnemyIndicator: mazeEnemyIndicatorState,
         now: nowSec

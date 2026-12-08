@@ -958,6 +958,30 @@ kbd {
   opacity: 0.42;
 }
 
+.campaign-stage.is-selectable {
+  cursor: pointer;
+}
+
+.campaign-stage.is-selectable:hover {
+  border-color: rgba(139, 177, 214, 0.42);
+  background: linear-gradient(135deg, rgba(24, 43, 66, 0.7), rgba(9, 18, 30, 0.5));
+}
+
+.campaign-stage.is-selectable:focus-visible {
+  outline: 2px solid rgba(102, 239, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.campaign-stage.is-selected {
+  border-color: rgba(102, 239, 255, 0.8);
+  box-shadow: inset 0 0 20px rgba(45, 219, 240, 0.1), 0 0 16px rgba(45, 219, 240, 0.1);
+}
+
+.campaign-stage.is-selected .campaign-num,
+.campaign-stage.is-selected .campaign-copy strong {
+  color: var(--cyan);
+}
+
 .campaign-caption {
   width: 100%;
   min-height: 14px;
