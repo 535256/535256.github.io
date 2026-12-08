@@ -371,14 +371,16 @@
       heal: $('touchHeal'),
       shield: $('touchShield'),
       dodge: $('touchDodge'),
-      laser: $('touchLaser')
+      laser: $('touchLaser'),
+      orb: $('touchOrb')
     },
     touchCds: {
       attack: $('touchAttackCd'),
       heal: $('touchHealCd'),
       shield: $('touchShieldCd'),
       dodge: $('touchDodgeCd'),
-      laser: $('touchLaserCd')
+      laser: $('touchLaserCd'),
+      orb: $('touchOrbCd')
     }
   };
 
@@ -592,14 +594,16 @@
     orb: { name: '小球模式切换', tag: '第 3 / 4 关' },
     run: { name: '奔跑', tag: '移动' }
   };
-  const TOUCH_CONTROL_IDS = ['joystick', 'attack', 'heal', 'shield', 'dodge', 'laser'];
+  const TOUCH_CONTROL_IDS = ['joystick', 'attack', 'heal', 'shield', 'dodge', 'laser', 'orb'];
   const DEFAULT_LAYOUT = {
     joystick: { left: 24, bottom: 16 },
     attack: { left: 86, bottom: 14 },
     heal: { left: 86, bottom: 32 },
     shield: { left: 64, bottom: 14 },
     dodge: { left: 64, bottom: 32 },
-    laser: { left: 75, bottom: 47 }
+    laser: { left: 75, bottom: 47 },
+    // 小球目标切换键：默认在屏幕左上角（HUD 下方，避开顶部血条之后的第一块空间）
+    orb: { left: 6, bottom: 66 }
   };
   const DEFAULT_SETTINGS = {
     volume: 0.8,
@@ -867,7 +871,7 @@
     if (dom.joyKnob) dom.joyKnob.style.transform = 'translate(-50%, -50%)';
     if (dom.joyBase) dom.joyBase.classList.remove('is-active');
     touchState.press.clear();
-    for (const id of ['attack', 'heal', 'shield', 'dodge', 'laser']) {
+    for (const id of ['attack', 'heal', 'shield', 'dodge', 'laser', 'orb']) {
       const el = dom.touchEls[id];
       if (el) el.classList.remove('is-pressed');
     }
@@ -991,6 +995,10 @@
       Sound.init();
       requestLaser();
     });
+    bindTouchButton('orb', () => {
+      Sound.init();
+      toggleOrbMode();
+    });
   }
 
   function isPortraitViewport() {
@@ -1061,6 +1069,20 @@
       cds.laser.textContent = orbStage ? (dom.laserState ? dom.laserState.textContent : '0/3') : '—';
     }
     mark('laser', dom.laserChip);
+    if (dom.touchEls.orb) {
+      const orb = p.orb;
+      dom.touchEls.orb.classList.toggle('is-disabled', !orbStage);
+      dom.touchEls.orb.classList.toggle('is-active', !!(orbStage && orb && !orb.dead && orb.mode === 1));
+      if (cds.orb) {
+        cds.orb.textContent = !orbStage
+          ? '—'
+          : !orb || orb.dead
+            ? '复活中'
+            : orb.mode === 1
+              ? '充能'
+              : '攻击';
+      }
+    }
   }
 
   function startControlDrag(id, event) {
@@ -1505,12 +1527,45 @@
 
   function makeOrb(owner) {
     const side = owner.isPlayer ? -1 : 1;
+    let ox = owner.x + side * 1.2;
+    let oy = owner.y - 0.25;
+    if (game.map === 'maze' && game.maze) {
+      // 第四关（迷宫）出生即保证小球落在自身视野半径内的开阔处：
+      // 优先放在朝向前方，被墙挡住就换方向 / 贴近角色，避免小球卡在墙里“看不见”。
+      const dirs = [
+        owner.facing,
+        owner.facing + 0.7,
+        owner.facing - 0.7,
+        owner.facing + 1.5,
+        owner.facing - 1.5,
+        owner.facing + Math.PI
+      ];
+      const dists = [1.15, 0.85, 0.55];
+      let placed = false;
+      for (const d of dists) {
+        for (const a of dirs) {
+          const px = owner.x + Math.cos(a) * d;
+          const py = owner.y + Math.sin(a) * d;
+          if (!mazePointBlocked(px, py, CFG.ORB.radius * 0.6)) {
+            ox = px;
+            oy = py;
+            placed = true;
+            break;
+          }
+        }
+        if (placed) break;
+      }
+      if (!placed) {
+        ox = owner.x;
+        oy = owner.y;
+      }
+    }
     return {
       kind: 'orb',
       owner,
       isPlayer: owner.isPlayer,
-      x: owner.x + side * 1.2,
-      y: owner.y - 0.25,
+      x: ox,
+      y: oy,
       radius: CFG.ORB.radius,
       maxHp: CFG.ORB.maxHp,
       hp: CFG.ORB.maxHp,
@@ -1695,7 +1750,10 @@
         orb.x = owner.x + (orb.x - owner.x) * k;
         orb.y = owner.y + (orb.y - owner.y) * k;
       }
-      clampToArena(orb);
+      // 迷宫关（第四关）不能套用竞技场圆形边界，否则小球会被拉回竞技场边缘、离开角色视野；
+      // 迷宫地图改用墙体碰撞解算，保证小球始终贴着角色、在视野内。
+      if (isMazeMap()) mazeResolveEntity(orb);
+      else clampToArena(orb);
 
       if (now >= orb.attackReadyAt) {
         let target = null;

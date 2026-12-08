@@ -2177,6 +2177,28 @@ kbd {
     radial-gradient(circle at 46% 34%, rgba(96, 38, 52, 0.62), rgba(14, 10, 18, 0.82) 70%);
 }
 
+/* 第四关小球目标切换键：左上角独立小圆键，点一次切换一次目标 */
+.touch-key--orb {
+  width: calc(58px * var(--touch-scale));
+  height: calc(58px * var(--touch-scale));
+  border-color: rgba(102, 239, 255, 0.42);
+  background:
+    radial-gradient(circle at 46% 34%, rgba(26, 72, 96, 0.62), rgba(8, 16, 26, 0.84) 70%);
+}
+
+.touch-key--orb .touch-key__icon {
+  font-size: calc(16px * var(--touch-scale));
+}
+
+.touch-key--orb .touch-key__label {
+  font-size: calc(9px * var(--touch-scale));
+}
+
+.touch-key--orb.is-active {
+  border-color: rgba(102, 239, 255, 0.8);
+  box-shadow: 0 0 20px rgba(102, 239, 255, 0.32), inset 0 0 18px rgba(102, 239, 255, 0.12);
+}
+
 .touch-key__icon {
   font-size: calc(19px * var(--touch-scale));
   font-weight: 800;
