@@ -339,6 +339,8 @@
     volumeValue: $('volumeValue'),
     muteToggle: $('muteToggle'),
     qualitySeg: $('qualitySeg'),
+    difficultySeg: $('difficultySeg'),
+    difficultyDesc: $('difficultyDesc'),
     effectsRange: $('effectsRange'),
     effectsValue: $('effectsValue'),
     shakeToggle: $('shakeToggle'),
@@ -617,8 +619,57 @@
       orb: 'KeyQ',
       run: 'ShiftLeft'
     },
-    layout: DEFAULT_LAYOUT
+    layout: DEFAULT_LAYOUT,
+    difficulty: 'hell'
   };
+
+  // AI 四档难度：地狱=当前完整逻辑；困难/简单按需求逐档削减攻击逻辑；
+  // 宝宝=最初的简易追击（只追击、单次挥砍、低血回血），没有任何战术层。
+  const DIFFICULTY_ORDER = ['hell', 'hard', 'easy', 'baby'];
+  const DIFFICULTY_META = {
+    hell: {
+      name: '地狱',
+      desc: '当前完整 AI：七种战术、骗盾/盾反、主动清怪、激光与残血追杀。'
+    },
+    hard: {
+      name: '困难',
+      desc: '在地狱基础上减少一点：去掉假动作骗盾和主动清怪，连击降到 2 段。'
+    },
+    easy: {
+      name: '简单',
+      desc: '在困难基础上再减：只保留正面追击与普通连击，不再盾反、闪避、清怪或放激光。'
+    },
+    baby: {
+      name: '宝宝',
+      desc: '最初的简易攻击逻辑：直线追击、单次挥砍、低血时回血。'
+    }
+  };
+  const DIFFICULTY_FLAGS = {
+    hell: {
+      tactics: true, bait: true, counter: true, killWindow: true, threatEscape: true,
+      shield: true, dash: true, clearMonsters: true, laser: true, monsterAttacks: true,
+      comboCap: 3, thinkInterval: 0.11, attackGap: 1, aimTurn: 7.2, straightChase: false
+    },
+    hard: {
+      tactics: true, bait: false, counter: true, killWindow: true, threatEscape: true,
+      shield: true, dash: true, clearMonsters: false, laser: true, monsterAttacks: true,
+      comboCap: 2, thinkInterval: 0.15, attackGap: 1.18, aimTurn: 6.4, straightChase: false
+    },
+    easy: {
+      tactics: false, bait: false, counter: false, killWindow: false, threatEscape: false,
+      shield: false, dash: false, clearMonsters: false, laser: false, monsterAttacks: false,
+      comboCap: 2, thinkInterval: 0.22, attackGap: 1.4, aimTurn: 5.2, straightChase: false
+    },
+    baby: {
+      tactics: false, bait: false, counter: false, killWindow: false, threatEscape: false,
+      shield: false, dash: false, clearMonsters: false, laser: false, monsterAttacks: false,
+      comboCap: 1, thinkInterval: 0.32, attackGap: 1.7, aimTurn: 3.6, straightChase: true
+    }
+  };
+
+  function aiFlags() {
+    return DIFFICULTY_FLAGS[SETTINGS.difficulty] || DIFFICULTY_FLAGS.hell;
+  }
 
   function cloneSettings(value) {
     return JSON.parse(JSON.stringify(value));
@@ -631,7 +682,7 @@
       if (raw) {
         const saved = JSON.parse(raw);
         if (saved && typeof saved === 'object') {
-          for (const key of ['volume', 'muted', 'quality', 'effects', 'shake', 'touchMode', 'touchScale']) {
+          for (const key of ['volume', 'muted', 'quality', 'effects', 'shake', 'touchMode', 'touchScale', 'difficulty']) {
             if (saved[key] !== undefined && saved[key] !== null) settings[key] = saved[key];
           }
           if (saved.keys && typeof saved.keys === 'object') {
@@ -655,6 +706,7 @@
     settings.touchScale = clamp(Number(settings.touchScale) || 100, 80, 140);
     if (settings.quality !== 'low' && settings.quality !== 'medium') settings.quality = 'high';
     if (settings.touchMode !== 'on' && settings.touchMode !== 'off') settings.touchMode = 'auto';
+    if (!DIFFICULTY_ORDER.includes(settings.difficulty)) settings.difficulty = 'hell';
     settings.muted = !!settings.muted;
     settings.shake = settings.shake !== false;
     return settings;
@@ -1070,6 +1122,11 @@
     if (dom.touchScaleValue) dom.touchScaleValue.textContent = `${Math.round(SETTINGS.touchScale)}%`;
     setSegActive(dom.qualitySeg, SETTINGS.quality);
     setSegActive(dom.touchModeSeg, SETTINGS.touchMode);
+    setSegActive(dom.difficultySeg, SETTINGS.difficulty);
+    if (dom.difficultyDesc) {
+      const meta = DIFFICULTY_META[SETTINGS.difficulty] || DIFFICULTY_META.hell;
+      dom.difficultyDesc.textContent = meta.desc;
+    }
     renderKeymap();
     refreshTouchLayout();
   }
@@ -1167,6 +1224,29 @@
       game.pausedBySettings = false;
     }
     if (keyCaptureAction) endKeyCapture();
+  }
+
+  // 切换难度：立即保存，并把闯关进度清回第 1 关；对局中切换则先退出对局。
+  function setDifficulty(value) {
+    const next = DIFFICULTY_ORDER.includes(value) ? value : 'hell';
+    if (SETTINGS.difficulty === next) {
+      refreshSettingsUI();
+      return;
+    }
+    SETTINGS.difficulty = next;
+    saveSettings();
+    const inBattle = game.state === 'playing' || game.state === 'countdown'
+      || game.state === 'ending' || game.state === 'result';
+    closeSettings();
+    resetCampaign();
+    game.stage = profile.stage;
+    game.pendingStage = profile.stage;
+    if (inBattle) goHome();
+    renderStart();
+    refreshSettingsUI();
+    const meta = DIFFICULTY_META[next] || DIFFICULTY_META.hell;
+    showToast(`难度已切换为「${meta.name}」 · 闯关进度已重置，从第 1 关重新开始`, 'warn');
+    Sound.ui();
   }
 
   function bindSettingsEvents() {
@@ -1271,6 +1351,8 @@
       updateBattleLandscape();
       Sound.ui();
     });
+
+    segHandler(dom.difficultySeg, (value) => setDifficulty(value));
 
     if (dom.btnEditLayout) {
       dom.btnEditLayout.addEventListener('click', () => {
@@ -3037,14 +3119,15 @@
   // 用血量、护盾、僵直、技能冷却、距离和危险源决定当前打法。
   // 首要目标始终是击杀敌方：只要出现击杀窗口，就优先进攻而不是继续拉扯/清怪。
   function chooseAiTactic(e, p, now, s) {
-    if (s.pStunned && s.d < 2.9) return 'punish';
-    if (s.pAttacking && s.d < 2.8) return 'counter';
-    if (s.pLow && !s.pShield) return 'finish';
-    if (s.pVulnerable && s.d < 2.7) return 'punish';
+    const F = aiFlags();
+    if (s.pStunned && s.d < 2.9 && F.killWindow) return 'punish';
+    if (s.pAttacking && s.d < 2.8 && F.counter) return 'counter';
+    if (s.pLow && !s.pShield && F.killWindow) return 'finish';
+    if (s.pVulnerable && s.d < 2.7 && F.killWindow) return 'punish';
     if (s.eLow && (e.healActive || now < e.healCdUntil) && !s.pLow) {
       return 'disengage';
     }
-    if (s.pShield) return 'bait';
+    if (s.pShield && F.bait) return 'bait';
     if (s.eAdvantage >= 0.16) return 'pressure';
     if (s.eLow) return 'bait';
     return 'probe';
@@ -3227,6 +3310,7 @@
   function pickAiStyle(e, now) {
     const ai = e.ai;
     if (now < ai.nextStyleAt) return;
+    const F = aiFlags();
     const tactic = ai.tactic || 'probe';
     let style = 'orbit';
     let range = 2.4;
@@ -3236,14 +3320,14 @@
     } else if (tactic === 'pressure') {
       style = Math.random() < 0.65 ? 'press' : 'orbit';
       range = rand(1.85, 2.15);
-    } else if (tactic === 'bait') {
+    } else if (tactic === 'bait' && F.bait) {
       style = 'feint';
       range = rand(2.45, 2.85);
     } else if (tactic === 'disengage') {
       style = 'orbit';
       range = rand(3.25, 3.8);
     } else {
-      style = Math.random() < 0.58 ? 'orbit' : 'feint';
+      style = F.bait && Math.random() < 0.4 ? 'feint' : 'orbit';
       range = rand(2.15, 2.65);
     }
     ai.style = style;
@@ -3347,11 +3431,12 @@
     updateHeal(e, dt, now);
     updateShield(e, now);
 
+    const flags = aiFlags();
     let aimTarget = p;
-    const arrow = findIncomingArrow(e);
+    const arrow = flags.threatEscape ? findIncomingArrow(e) : null;
     if (arrow) aimTarget = { x: arrow.x, y: arrow.y };
     const desired = Math.atan2(aimTarget.y - e.y, aimTarget.x - e.x);
-    e.facing = approachAngle(e.facing, desired, 7.2 * dt);
+    e.facing = approachAngle(e.facing, desired, flags.aimTurn * dt);
 
     if (!e.ai) {
       e.ai = {
@@ -3383,10 +3468,10 @@
 
     if (now >= ai.thinkAt) {
       aiThink(e, p, now);
-      ai.thinkAt = now + 0.11;
+      ai.thinkAt = now + flags.thinkInterval;
     }
 
-    if (isOrbStage() && e.laserCharges > 0 && now >= e.laserBeamUntil && now >= e.stunUntil) {
+    if (flags.laser && isOrbStage() && e.laserCharges > 0 && now >= e.laserBeamUntil && now >= e.stunUntil) {
       const d = dist(e, p);
       if (d <= CFG.LASER.length + 0.6 && (!isMazeMap() || mazeLineClear(e.x, e.y, p.x, p.y))) {
         e.facing = Math.atan2(p.y - e.y, p.x - e.x);
@@ -3429,10 +3514,10 @@
           ai.attackPlanUntil = 0;
           e.attackChain = 0;
           e.chainExpireAt = 0;
-          ai.nextAttackAt = now + aiPlanCooldown(ai.tactic);
+          ai.nextAttackAt = now + aiPlanCooldown(ai.tactic) * flags.attackGap;
         }
       }
-    } else if (!planActive && now >= ai.evadeUntil
+    } else if (!planActive && flags.monsterAttacks && now >= ai.evadeUntil
       && now >= (ai.monsterKiteUntil || 0)) {
       const nearMonster = nearestThreatMonster(e, 2.3);
       if (nearMonster) {
@@ -3451,8 +3536,9 @@
 
   function aiThink(e, p, now) {
     const ai = e.ai;
+    const F = aiFlags();
     const s = aiReadSituation(e, p, now);
-    const killWindow = aiHasKillWindow(s);
+    const killWindow = F.killWindow && aiHasKillWindow(s);
     ai.objective = killWindow ? 'kill' : (s.eLow ? 'survive' : 'pressure');
     let moveX = 0;
     let moveY = 0;
@@ -3462,27 +3548,31 @@
       ai.strafeDir *= -1;
       ai.nextStrafeFlip = now + rand(0.55, 1.35);
     }
-    if (now >= ai.nextTacticAt) {
+    if (now >= ai.nextTacticAt && F.tactics) {
       ai.tactic = chooseAiTactic(e, p, now, s);
       ai.nextTacticAt = now + rand(0.25, 0.5);
     }
     // 局势突变时立即切战术，不等下一次常规评估。
-    if (s.pShield) ai.tactic = 'bait';
-    else if (s.pStunned && s.d < 2.9) ai.tactic = 'punish';
-    else if (s.pAttacking && s.d < 2.8) ai.tactic = 'counter';
-    // 出现击杀窗口时直接压上，不再等下一次常规战术轮询。
-    if (killWindow && !s.pAttacking && !s.pStunned) {
-      ai.tactic = s.pLow ? 'finish' : 'punish';
-      ai.nextTacticAt = now + 0.22;
+    if (F.tactics) {
+      if (s.pShield && F.bait) ai.tactic = 'bait';
+      else if (s.pStunned && s.d < 2.9 && F.killWindow) ai.tactic = 'punish';
+      else if (s.pAttacking && s.d < 2.8 && F.counter) ai.tactic = 'counter';
+      // 出现击杀窗口时直接压上，不再等下一次常规战术轮询。
+      if (killWindow && !s.pAttacking && !s.pStunned) {
+        ai.tactic = s.pLow ? 'finish' : 'punish';
+        ai.nextTacticAt = now + 0.22;
+      }
+    } else {
+      ai.tactic = 'probe';
     }
     if (ai.lastTacticSeen !== ai.tactic) {
       ai.lastTacticSeen = ai.tactic;
       ai.nextStyleAt = 0;
     }
-    pickAiStyle(e, now);
+    if (F.tactics) pickAiStyle(e, now);
 
-    const threatInfo = aiThreatAssessment(e, now, p);
-    let monsterMode = aiMonsterSituation(e, p, now, s);
+    const threatInfo = F.threatEscape ? aiThreatAssessment(e, now, p) : null;
+    let monsterMode = F.clearMonsters ? aiMonsterSituation(e, p, now, s) : 'none';
     // 清怪只是临时手段，不能忘了最终目标。击杀窗口优先，清怪最多持续 2.2s。
     if (killWindow) {
       monsterMode = 'none';
@@ -3520,7 +3610,7 @@
 
       // 面对玩家挥砍：不等战术轮询，有盾立即盾反，没有盾才脱离。
       if (onlyPlayer && s.d < 2.9) {
-        if (!e.shieldActive && now >= e.shieldReadyAt) {
+        if (!e.shieldActive && now >= e.shieldReadyAt && F.shield) {
           tryActivateShield(e, now, { silent: true });
         }
         if (e.shieldActive) {
@@ -3575,7 +3665,7 @@
       const hasWarning = threatInfo.threats.some((t) => t.type === 'warning' || t.type === 'spin');
       const hasArrow = threatInfo.threats.some((t) => t.type === 'arrow');
 
-      if (!e.shieldActive && now >= e.shieldReadyAt && urgent >= 0.74
+      if (!e.shieldActive && now >= e.shieldReadyAt && F.shield && urgent >= 0.74
         && (!escape || escape.score < -65 || e.stamina < CFG.PLAYER.dashCost + 8
           || s.eRatio < 0.42 || (hasWarning && urgent > 0.9)
           || (hasArrow && urgent > 0.86))) {
@@ -3583,7 +3673,7 @@
       }
 
       let dashed = false;
-      if (escape && escape.dashSafe && urgent >= 0.62
+      if (escape && escape.dashSafe && F.dash && urgent >= 0.62
         && e.stamina >= CFG.PLAYER.dashCost && now >= ai.dashCdUntil
         && Math.random() < 0.88) {
         if (performDash(e, dir.x, dir.y, now)) {
@@ -3657,7 +3747,7 @@
     }
     if (e.healActive && s.eRatio < 0.64) ai.tactic = 'disengage';
 
-    if (s.pAttacking && s.d < 3.2 && now >= e.shieldReadyAt && !e.shieldActive) {
+    if (s.pAttacking && s.d < 3.2 && now >= e.shieldReadyAt && !e.shieldActive && F.shield) {
       if (ai.tactic === 'counter' || ai.tactic === 'finish' || Math.random() < 0.3) {
         tryActivateShield(e, now, { silent: true });
       }
@@ -3666,7 +3756,16 @@
     const toward = normVec(p.x - e.x, p.y - e.y);
     const perp = { x: -toward.y * ai.strafeDir, y: toward.x * ai.strafeDir };
 
-    if (ai.tactic === 'disengage') {
+    if (F.straightChase && ai.tactic !== 'disengage') {
+      // 宝宝难度：不绕圈、不假动作，直接贴着玩家走并挥砍。
+      ai.style = 'press';
+      ai.preferredRange = 1.45;
+      moveX = toward.x;
+      moveY = toward.y;
+      ai.navX = p.x;
+      ai.navY = p.y;
+      run = false;
+    } else if (ai.tactic === 'disengage') {
       const away = normVec(e.x - p.x, e.y - p.y);
       if (s.d < 3.8 || s.eLow) {
         moveX = away.x;
@@ -3679,7 +3778,7 @@
       ai.navX = e.x + away.x * 6;
       ai.navY = e.y + away.y * 6;
       if (s.d < 2.2 && e.stamina >= CFG.PLAYER.dashCost
-        && now >= ai.nextDashOut && now >= ai.dashCdUntil
+        && F.dash && now >= ai.nextDashOut && now >= ai.dashCdUntil
         && Math.random() < 0.55) {
         if (performDash(e, away.x, away.y, now)) {
           ai.nextDashOut = now + rand(1.6, 2.8);
@@ -3698,7 +3797,7 @@
         ai.navY = p.y;
         if (s.d > 5.8 && e.stamina > 30) run = true;
         if (s.d > 3.1 && s.d < 7.2 && e.stamina >= CFG.PLAYER.dashCost
-          && now >= ai.nextDashIn && now >= ai.dashCdUntil
+          && F.dash && now >= ai.nextDashIn && now >= ai.dashCdUntil
           && (ai.style === 'press' || ai.style === 'feint')
           && Math.random() < 0.36) {
           if (performDash(e, toward.x, toward.y, now)) {
@@ -3712,7 +3811,7 @@
         ai.navX = e.x + moveX * 4;
         ai.navY = e.y + moveY * 4;
         if (s.pAttacking && s.d < 2.0 && e.stamina >= CFG.PLAYER.dashCost
-          && now >= ai.nextDashOut && now >= ai.dashCdUntil
+          && F.dash && now >= ai.nextDashOut && now >= ai.dashCdUntil
           && Math.random() < 0.34) {
           if (performDash(e, -toward.x, -toward.y, now)) {
             ai.nextDashOut = now + rand(2.2, 3.6);
@@ -3744,7 +3843,7 @@
       ai.nextAttackAt = now + 0.35;
     }
     if (s.pVisible && s.d <= 3.25 && ai.comboLimit <= 0 && now >= ai.nextAttackAt) {
-      const limit = aiAttackPlanFor(ai.tactic, s);
+      const limit = Math.min(aiAttackPlanFor(ai.tactic, s), F.comboCap);
       if (limit > 0) {
         ai.comboLimit = limit;
         ai.attackPlanUntil = now + 1.3;
@@ -4512,6 +4611,8 @@
       dom.matchButtonMain.textContent = '开始闯关';
       dom.matchButtonSub.textContent = stage.tag;
     }
+    const diffMeta = DIFFICULTY_META[SETTINGS.difficulty] || DIFFICULTY_META.hell;
+    dom.stageCaption.insertAdjacentHTML('beforeend', ` <span class="stage-difficulty">难度「${diffMeta.name}」</span>`);
   }
 
   function renderRanking() {
@@ -6151,6 +6252,8 @@
         addLaserCharge,
         openSettings,
         closeSettings,
+        setDifficulty,
+        aiFlags,
         enterLayoutEdit,
         exitLayoutEdit,
         enterBattleLandscape,

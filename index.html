@@ -355,6 +355,7 @@
 
         <div class="settings-tabs" id="settingsTabs" role="tablist">
           <button class="settings-tab is-active" data-tab="controls" type="button" role="tab">操作</button>
+          <button class="settings-tab" data-tab="difficulty" type="button" role="tab">难度</button>
           <button class="settings-tab" data-tab="graphics" type="button" role="tab">画面</button>
           <button class="settings-tab" data-tab="audio" type="button" role="tab">声音</button>
         </div>
@@ -390,6 +391,21 @@
               <button id="btnResetKeys" class="button button--ghost button--small" type="button">恢复默认按键</button>
             </div>
             <p class="settings-hint" id="keymapHint">点击右侧按键标签后按下新按键即可更换（支持鼠标左键/右键），按 Esc 取消。</p>
+          </div>
+
+          <div class="settings-pane" data-pane="difficulty">
+            <h3 class="settings-h3">AI 难度</h3>
+            <div class="settings-row">
+              <span class="settings-label">难度等级</span>
+              <div class="seg seg--wide" id="difficultySeg">
+                <button type="button" class="seg-btn" data-value="hell">地狱</button>
+                <button type="button" class="seg-btn" data-value="hard">困难</button>
+                <button type="button" class="seg-btn" data-value="easy">简单</button>
+                <button type="button" class="seg-btn" data-value="baby">宝宝</button>
+              </div>
+            </div>
+            <p class="settings-hint settings-hint--accent" id="difficultyDesc">当前完整 AI：七种战术、骗盾/盾反、主动清怪、激光与残血追杀。</p>
+            <p class="settings-hint settings-hint--warn">每次切换难度都会立即清空闯关进度，并从第 1 关重新开始闯关。</p>
           </div>
 
           <div class="settings-pane" data-pane="graphics">

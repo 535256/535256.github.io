@@ -2485,6 +2485,18 @@ kbd {
   color: var(--muted);
 }
 
+.settings-hint--accent {
+  color: var(--cyan);
+}
+
+.settings-hint--warn {
+  color: #f2a08c;
+}
+
+.stage-difficulty {
+  color: var(--cyan);
+}
+
 .settings-btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -2496,6 +2508,16 @@ kbd {
   width: 180px;
   accent-color: var(--cyan-strong);
   cursor: pointer;
+}
+
+.seg--wide {
+  display: flex;
+  width: 100%;
+  max-width: 420px;
+}
+
+.seg--wide .seg-btn {
+  flex: 1;
 }
 
 .seg {
