@@ -389,6 +389,12 @@
     return game.map === 'maze' && game.state !== 'menu' && game.state !== 'matching';
   }
 
+  // 所有对局（含第一关/第三关的竞技场）统一采用近景跟随镜头，
+  // 让角色在竞技场里的观感与第二关迷宫保持一致。
+  function usesFollowCamera() {
+    return game.state !== 'menu' && game.state !== 'matching' && !!game.player;
+  }
+
   function resizeCanvas() {
     // 取 #app 的逻辑尺寸而不是 CSS 变换后的矩形：移动端横屏模式会把 #app 旋转 90°，
     // 此时 getBoundingClientRect 的宽高是交换过的，会导致画布按竖屏尺寸渲染。
@@ -413,8 +419,8 @@
     view.arenaScale = Math.max(3.5, Math.min(availW / ((CFG.ARENA_R + 3.2) * 2), availH / ((CFG.ARENA_R + 3.2) * 2)));
     view.mazeScale = clamp(Math.min(view.w, view.h) / 30, 18, 32);
 
-    // 迷宫采用跟随镜头；竞技场保持原来的全景镜头。
-    if (usesMazeView()) {
+    // 对局中统一使用近景跟随镜头；开始/匹配界面保留全景装饰镜头。
+    if (usesFollowCamera()) {
       view.scale = view.mazeScale;
       view.cx = view.w / 2;
       view.cy = view.h * 0.52;
@@ -426,7 +432,7 @@
   }
 
   function updateCamera(dt = 0.016) {
-    if (!usesMazeView() || !game.player) {
+    if (!usesFollowCamera() || !game.player) {
       view.camX = 0;
       view.camY = 0;
       return;
@@ -443,10 +449,17 @@
     }
     const halfW = view.w / (2 * view.scale);
     const halfH = view.h / (2 * view.scale);
-    const m = game.maze;
-    if (m) {
-      view.camX = halfW * 2 >= m.size ? 0 : clamp(view.camX, -m.half + halfW, m.half - halfW);
-      view.camY = halfH * 2 >= m.size ? 0 : clamp(view.camY, -m.half + halfH, m.half - halfH);
+    if (isMazeMap()) {
+      const m = game.maze;
+      if (m) {
+        view.camX = halfW * 2 >= m.size ? 0 : clamp(view.camX, -m.half + halfW, m.half - halfW);
+        view.camY = halfH * 2 >= m.size ? 0 : clamp(view.camY, -m.half + halfH, m.half - halfH);
+      }
+    } else {
+      // 竞技场是半径 ARENA_R 的圆：镜头限制在圆内能覆盖的范围。
+      const R = CFG.ARENA_R;
+      view.camX = halfW * 2 >= R * 2 ? 0 : clamp(view.camX, -R + halfW, R - halfW);
+      view.camY = halfH * 2 >= R * 2 ? 0 : clamp(view.camY, -R + halfH, R - halfH);
     }
   }
 
@@ -2224,7 +2237,7 @@
     input.mouseX = target.x;
     input.mouseY = target.y;
     resizeCanvas();
-    if (game.map === 'maze') {
+    if (usesFollowCamera()) {
       updateCamera(1);
     }
   }
@@ -4534,7 +4547,7 @@
   function update(dt, now) {
     game.now = now;
     if (game.paused) return;
-    if (usesMazeView()) updateCamera(dt);
+    if (usesFollowCamera()) updateCamera(dt);
     else {
       view.camX = 0;
       view.camY = 0;
@@ -5225,11 +5238,18 @@
   }
 
   function mazeEnemyIndicatorState() {
-    if (!usesMazeView() || game.state !== 'playing' || !game.player || !game.enemy) return null;
+    if (!usesFollowCamera() || game.state !== 'playing' || !game.player || !game.enemy) return null;
     if (game.player.dead || game.enemy.dead) return null;
     const d = dist(game.player, game.enemy);
-    const visible = d <= CFG.MAZE.visionRadius
-      && mazeLineClear(game.player.x, game.player.y, game.enemy.x, game.enemy.y);
+    let visible;
+    if (isMazeMap()) {
+      visible = d <= CFG.MAZE.visionRadius
+        && mazeLineClear(game.player.x, game.player.y, game.enemy.x, game.enemy.y);
+    } else {
+      // 竞技场近景镜头下，对手离开屏幕时用同样的方向提示补位。
+      const s = worldToScreen(game.enemy.x, game.enemy.y);
+      visible = s.x > 36 && s.x < view.w - 36 && s.y > 36 && s.y < view.h - 36;
+    }
     if (visible) return null;
     return {
       active: true,
@@ -6088,10 +6108,11 @@
     const shakeY = shakePower > 0 ? rand(-1, 1) * shakePower * 6 : 0;
 
     const mazeView = usesMazeView();
+    const followView = usesFollowCamera();
     ctx.save();
     ctx.translate(view.cx + shakeX, view.cy + shakeY);
     ctx.scale(view.scale, view.scale);
-    if (mazeView) ctx.translate(-view.camX, -view.camY);
+    if (followView) ctx.translate(-view.camX, -view.camY);
 
     if (mazeView) drawMaze(t);
     else drawArena(t);
