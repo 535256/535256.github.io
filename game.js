@@ -255,6 +255,9 @@
     countdownLayer: $('countdownLayer'),
     countdownNumber: $('countdownNumber'),
     countdownSub: $('countdownSub'),
+    countdownBrief: $('countdownBrief'),
+    briefWin: $('briefWin'),
+    briefMap: $('briefMap'),
     announceLayer: $('announceLayer'),
     toastLayer: $('toastLayer'),
     cursorAim: $('cursorAim'),
@@ -2351,6 +2354,7 @@
       ? `第 ${game.stage} 关 · ${stage.name} · 视野 4.5U${isOrbStage() ? ' · 小球激光' : ''} · 倒计时结束后开始计时`
       : `第 ${game.stage} 关 · ${stage.name} · 双方已就位 · 倒计时结束后开始计时`;
     updateCountdownLabel(3, true);
+    setupCountdownBrief();
     updateNames();
     renderStart();
     updateHud();
@@ -2423,6 +2427,19 @@
     dom.countdownSub.textContent = number === 3
       ? `第 ${game.stage || profile.stage} 关 · ${mapHint}双方已就位 · 倒计时结束后开始计时`
       : '准备战斗 · 倒计时期间无法行动';
+  }
+
+  function setupCountdownBrief() {
+    if (!dom.countdownBrief) return;
+    const orb = isOrbStage();
+    let mapText = '';
+    if (game.map === 'maze') {
+      mapText = orb ? '迷雾迷宫 + 小球激光 · 视野仅 4.5U' : '迷雾迷宫 · 只有 4.5U 圆形视野';
+    } else {
+      mapText = orb ? '远攻竞技场 · 双小球 + 激光充能' : '开阔竞技场 · 四角刷怪 · 怪物属于第三方';
+    }
+    dom.briefWin.textContent = '击败 AI 角色即可过关';
+    dom.briefMap.textContent = mapText;
   }
 
   function openRanking() {
