@@ -1922,6 +1922,58 @@
       }
     }
 
+    // 出生点布局：第 2 关双方只隔 1 面墙，第 4 关双方隔 3 面墙。
+    // 双方出生在同一行的相邻格，把中间的竖向边界强制为实墙；随后修复连通性。
+    const spawnRow = 1;
+    const spawnGap = isOrbStage() ? 3 : 1;
+    const playerCol = 1;
+    const enemyCol = playerCol + spawnGap;
+    const forcedSpawnWalls = new Set();
+    for (let c = playerCol + 1; c <= enemyCol; c++) {
+      vWalls[spawnRow][c] = true;
+      forcedSpawnWalls.add(`v:${spawnRow}:${c}`);
+    }
+    const mazeReach = () => {
+      const seen = Array.from({ length: n }, () => Array(n).fill(false));
+      const queue = [[0, 0]];
+      seen[0][0] = true;
+      for (let qi = 0; qi < queue.length; qi++) {
+        const [c, r] = queue[qi];
+        const visit = (nc, nr) => {
+          if (!seen[nr][nc]) {
+            seen[nr][nc] = true;
+            queue.push([nc, nr]);
+          }
+        };
+        if (c > 0 && !vWalls[r][c]) visit(c - 1, r);
+        if (c < n - 1 && !vWalls[r][c + 1]) visit(c + 1, r);
+        if (r > 0 && !hWalls[r][c]) visit(c, r - 1);
+        if (r < n - 1 && !hWalls[r + 1][c]) visit(c, r + 1);
+      }
+      return { seen, count: queue.length };
+    };
+    let reach = mazeReach();
+    let repairGuard = 0;
+    while (reach.count < n * n && repairGuard++ < 400) {
+      const openings = [];
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (!reach.seen[r][c]) continue;
+          if (c < n - 1 && !reach.seen[r][c + 1] && vWalls[r][c + 1] && !forcedSpawnWalls.has(`v:${r}:${c + 1}`)) {
+            openings.push({ type: 'v', r, c: c + 1 });
+          }
+          if (r < n - 1 && !reach.seen[r + 1][c] && hWalls[r + 1][c]) {
+            openings.push({ type: 'h', r: r + 1, c });
+          }
+        }
+      }
+      if (!openings.length) break;
+      const pick = openings[Math.floor(Math.random() * openings.length)];
+      if (pick.type === 'v') vWalls[pick.r][pick.c] = false;
+      else hWalls[pick.r][pick.c] = false;
+      reach = mazeReach();
+    }
+
     const walls = [];
     for (let r = 0; r < n; r++) {
       for (let c = 0; c <= n; c++) {
@@ -1946,15 +1998,15 @@
       }
     }
 
-    const playerStart = mazeCellCenterFor(half, cell, 1, 1);
-    const enemyStart = mazeCellCenterFor(half, cell, n - 2, n - 2);
+    const playerStart = mazeCellCenterFor(half, cell, playerCol, spawnRow);
+    const enemyStart = mazeCellCenterFor(half, cell, enemyCol, spawnRow);
 
     const candidates = [];
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
-        if ((c === 1 && r === 1) || (c === n - 2 && r === n - 2)) continue;
-        const dPlayer = Math.abs(c - 1) + Math.abs(r - 1);
-        const dEnemy = Math.abs(c - (n - 2)) + Math.abs(r - (n - 2));
+        if ((c === playerCol && r === spawnRow) || (c === enemyCol && r === spawnRow)) continue;
+        const dPlayer = Math.abs(c - playerCol) + Math.abs(r - spawnRow);
+        const dEnemy = Math.abs(c - enemyCol) + Math.abs(r - spawnRow);
         if (dPlayer >= 7 && dEnemy >= 7) candidates.push({ c, r });
       }
     }
@@ -1972,6 +2024,7 @@
     while (spawns.length < CFG.MAZE.spawnPoints) {
       const c = Math.floor(Math.random() * n);
       const r = Math.floor(Math.random() * n);
+      if ((c === playerCol && r === spawnRow) || (c === enemyCol && r === spawnRow)) continue;
       const center = mazeCellCenterFor(half, cell, c, r);
       if (spawns.some((s) => Math.hypot(s.x - center.x, s.y - center.y) < 8)) continue;
       spawns.push({ ...center, c, r });
